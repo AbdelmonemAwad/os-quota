@@ -12,7 +12,7 @@ own time zone (System: Settings: General), from the start day the owner chose fo
              last day, so 31 is "the last day of each month" and 30 is the 30th, or the 28th or 29th in
              February
 
-The start of each is found through the calendar - mktime with the summer-time flag left to the zone -
+The start of each is found through the calendar - the first moment the zone calls its day (_midnight) -
 so a day is 23 or 25 hours long where the clocks change, as the owner's clock is.
 
 A cycle is known by spec(): its kind, and its start day where that is not the default - so a cycle
@@ -27,8 +27,21 @@ KINDS = ('day', 'week', 'month')
 
 
 def _midnight(day):
-    """The time a calendar day begins, local time."""
-    return int(time.mktime((day.year, day.month, day.day, 0, 0, 0, 0, 0, -1)))
+    """The time a calendar day begins, local time: the first moment the zone calls that day. Where the
+    clocks go back to 00:00 the day has two, and mktime with the summer-time flag left to the zone gives
+    either (glibc's the second); where they go forward from 00:00 it has none, and the day begins at the
+    change. So mktime is asked with the flag each way and left to the zone, and the earliest answer that
+    falls on that day is taken."""
+    found = []
+    for dst in (-1, 0, 1):
+        try:
+            t = int(time.mktime((day.year, day.month, day.day, 0, 0, 0, 0, 0, dst)))
+        except (OverflowError, ValueError):
+            continue
+        lt = time.localtime(t)
+        if (lt.tm_year, lt.tm_mon, lt.tm_mday) == (day.year, day.month, day.day):
+            found.append(t)
+    return min(found) if found else int(time.mktime((day.year, day.month, day.day, 0, 0, 0, 0, 0, -1)))
 
 
 def _clamp(value, low, high, default):
@@ -61,22 +74,28 @@ def spec(kind, week_day=1, month_day=1):
     return kind
 
 
+def _first_day(kind, day, week_day, month_day):
+    """The calendar day the cycle of this kind that day falls in began on."""
+    if kind == 'week':
+        return day - datetime.timedelta(days=(day.isoweekday() - week_day) % 7)
+    if kind == 'month':
+        this = _anchor(day.year, day.month, month_day)
+        return this if day >= this else _anchor(*_months(day, -1), month_day)
+    return day
+
+
 def start(kind, now, week_day=1, month_day=1):
     """When the cycle of this kind that now falls in began."""
     week_day = _clamp(week_day, 1, 7, 1)
     month_day = _clamp(month_day, 1, 31, 1)
     t = time.localtime(now)
-    today = datetime.date(t.tm_year, t.tm_mon, t.tm_mday)
-    if kind == 'week':
-        today -= datetime.timedelta(days=(today.isoweekday() - week_day) % 7)
-    elif kind == 'month':
-        this = _anchor(today.year, today.month, month_day)
-        today = this if today >= this else _anchor(*_months(today, -1), month_day)
-    begin = _midnight(today)
-    # A zone whose clocks change at midnight has no 00:00 that day: mktime gives the hour after, and a
-    # moment before it still belongs to the cycle before.
+    first = _first_day(kind, datetime.date(t.tm_year, t.tm_mon, t.tm_mday), week_day, month_day)
+    begin = _midnight(first)
+    # A day's first moment is never after a moment of that day, so only a libc that answers otherwise
+    # comes here: the cycle before, from the day before - never from a moment back, which where 00:00
+    # comes twice gave the same day again without end (America/Havana, the first Sunday of November).
     if begin > now:
-        return start(kind, begin - 1, week_day, month_day)
+        begin = _midnight(_first_day(kind, first - datetime.timedelta(days=1), week_day, month_day))
     return begin
 
 

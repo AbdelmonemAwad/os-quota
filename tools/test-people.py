@@ -13,7 +13,7 @@ What is checked:
     defaults; a config.xml of phase 1 read as before;
   - the cycles: a week from each weekday, a month from the 15th, from the 31st (the month's last day
     where it has fewer), February in a leap year, December into January; the spec a cycle is known by -
-    phase 1's for the default days; through the clock changes of three zones;
+    phase 1's for the default days; through the clock changes of four zones - America/Havana's 00:00 twice;
   - a user's quota: the addresses its table holds counted together, one table read once a read for two
     quotas, the firewall's own and link-local addresses left out, the user over its quota with every
     address blocked, an address passing to another user out of the table, a new logon's address blocked
@@ -245,7 +245,7 @@ check('the spec of a cycle: phase 1\'s for the default days, the day where anoth
        cycles.spec('month', 7, 15), cycles.spec('week', 9, 40)],
       ['day', 'week', 'week:3', 'month', 'month:15', 'week'])
 for name, days in (('Europe/Berlin', [(2026, 3, 29), (2026, 10, 25)]), ('America/New_York', [(2026, 3, 8), (2026, 11, 1)]),
-                   ('America/Santiago', [(2026, 9, 6), (2026, 4, 5)])):
+                   ('America/Santiago', [(2026, 9, 6), (2026, 4, 5)]), ('America/Havana', [(2026, 3, 8), (2026, 11, 1)])):
     zone(name)
     bad = []
     for day in days:
@@ -259,6 +259,20 @@ for name, days in (('Europe/Berlin', [(2026, 3, 29), (2026, 10, 25)]), ('America
                 elif kind == 'week' and time.localtime(begin).tm_wday != wd - 1:
                     bad.append(('weekday', kind, wd, t))
     check('%s: every moment around its clock changes in its cycle from a start day, on that day' % name, bad, [])
+zone('UTC')
+
+# Havana goes back from 01:00 to 00:00 on the first Sunday of November: that day has 00:00 twice, and its
+# cycles begin at the first (a moment back from glibc's second 00:00 once gave the same day without end)
+zone('America/Havana')
+first, second = utc(2026, 11, 1, 4, 30), utc(2026, 11, 1, 5, 30)       # 00:30, then 00:30 again
+check('America/Havana, 2026-11-01: both 00:30s in the day, the week from Sunday and the month from the 1st that began '
+      'at the first 00:00',
+      [cycles.start(kind, t, wd, md) for t in (first, second) for kind, wd, md in (('day', 1, 1), ('week', 7, 1),
+                                                                                  ('month', 1, 1))],
+      [utc(2026, 11, 1, 4)] * 6)
+check('America/Havana: the day before ends at that first 00:00, and that day lasts 25 hours',
+      (cycles.current('day', utc(2026, 11, 1, 3, 59))[1], cycles.current('day', second)[1] - cycles.current('day', second)[0]),
+      (utc(2026, 11, 1, 4), 25 * 3600))
 zone('UTC')
 
 # --- a user's quota and a group's

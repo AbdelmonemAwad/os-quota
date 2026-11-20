@@ -10,7 +10,7 @@ What is checked:
   - settings read from a config.xml: the plugin's own, its rows, the alias and XGS: Settings' parts; a
     quota's host - an address, IPv6, a MAC in its forms - and what is refused;
   - the cycles: a day, a week from Monday, a month - February in a leap year, December into January - in
-    UTC and through the clock changes of three zones, one changing at midnight;
+    UTC and through the clock changes of four zones, one changing at midnight and one where 00:00 comes twice;
   - the count: what a connection gained since the last read, one the last read did not see counted whole
     when it began since, one older not counted until it grows, up and down by which end made it, a tuple
     reused, a state of a connection ending first, a restart from the saved state, a second quota on the
@@ -277,7 +277,7 @@ check('a second before: the week before', cycles.start('week', utc(2026, 11, 16)
 check('February in a leap year', cycles.current('month', utc(2028, 2, 29, 23, 59)), (utc(2028, 2, 1), utc(2028, 3, 1)))
 check('December into January', cycles.current('month', utc(2026, 12, 31, 12)), (utc(2026, 12, 1), utc(2027, 1, 1)))
 for name, days in (('Europe/Berlin', [(2026, 3, 29), (2026, 10, 25)]), ('America/New_York', [(2026, 3, 8), (2026, 11, 1)]),
-                   ('America/Santiago', [(2026, 9, 6), (2026, 4, 5)])):
+                   ('America/Santiago', [(2026, 9, 6), (2026, 4, 5)]), ('America/Havana', [(2026, 3, 8), (2026, 11, 1)])):
     zone(name)
     bad = []
     for day in days:
