@@ -15,16 +15,19 @@
 
 # Quotas for OPNsense
 
-Time and volume quotas per host - per user and group with os-useridentity is the next part - from pf's counters, which include the connections the coprocessor forwards, started again on a cycle and enforced by a block at the limit.
+Time and volume quotas per host, and per user and group with os-useridentity, from pf's counters, which include the connections the coprocessor forwards, started again on a cycle from the day the owner chooses, enforced by a block at the limit, with an alert before it through os-netreport.
 
 > ~~**Planned - nothing here runs yet.** This repository was opened on 2026-11-16 to hold
 > Quotas as a plugin of its own. No code has been written or moved into it, and there is no
 > release.~~
 >
-> **Written, not released (2026-11-20).** The first part is here: a quota for each host named, by
-> volume, by minutes of use or both, on a daily, weekly or monthly cycle, counted from pf's states once a
-> minute, and the host blocked at the limit until its cycle starts again. Off by default. It has not run
-> on an appliance yet: what was run is under [What is tested](#what-is-tested).
+> **Written, not released (2026-11-20).** A quota for each host named, or for a user or a group of
+> os-useridentity, by volume, by minutes of use or both, on a daily, weekly or monthly cycle from a start
+> day the owner chooses, counted from pf's states once a minute; the host - or every address of the user or
+> the group - blocked at the limit until its cycle starts again, and an alert through os-netreport near the
+> limit and over it. Off by default. The first part, a host's quota, ran in the lab on the second XGS 3300,
+> the XGS 136 and a plain OPNsense on 2026-11-20; the second - users and groups, start days, alerts - has
+> not run on an appliance yet: what was run is under [What is tested](#what-is-tested).
 
 <p align="center"><b>Contents:</b> <a href="#what-it-does">What it does</a> &middot; <a href="#how-a-host-is-counted">How a host is counted</a> &middot; <a href="#what-it-does-not-do">What it does not do</a> &middot; <a href="#not-yet-and-why">Not yet, and why</a> &middot; <a href="#what-is-tested">What is tested</a> &middot; <a href="#installation">Installation</a> &middot; <a href="#updates">Updates</a> &middot; <a href="#where-it-fits">Where it fits</a> &middot; <a href="#licence">Licence</a></p>
 
@@ -40,8 +43,30 @@ Time and volume quotas per host - per user and group with os-useridentity is the
   on the second XGS 3300 - and what its connections carried meanwhile is counted then, in full, from
   pf's states. Each quota has a volume in
   megabytes (1 MB = 1,000,000 bytes, both ways together), minutes of use, or both, and a cycle: daily
-  from 00:00, weekly from Monday 00:00, or monthly from the 1st, in the firewall's time zone. A host may
-  have more than one - a daily time and a monthly volume;
+  from 00:00, weekly from 00:00 of the weekday it names (Monday unless another is chosen), or monthly from
+  00:00 of the day of the month it names (the 1st unless another is chosen; a month with fewer days starts
+  on its last day, so 31 is the last day of every month), in the firewall's time zone. Changing a quota's
+  cycle or its start day starts its count again. A host may have more than one - a daily time and a
+  monthly volume;
+- **a quota for a user or a group** - one of os-useridentity's Users or Groups, chosen on the quota's row.
+  At each read the plugin takes the addresses that row's pf table (`uid_...`) holds then - the addresses
+  os-useridentity maps to the user, or to the group's members - and counts them together, as one quota: a
+  group's quota is the group's, shared by its members; a quota of each member's own is a row for each user.
+  Over it, every one of those addresses is blocked and its connections cut, as a host's; an address that
+  passes to another user leaves the block at the next read, and the address of a new logon joins it. An
+  address is counted for the user its table held it for at the read: what it moved since the last read
+  goes to that user, so the count is as right as os-useridentity's map. A user or a group switched off in
+  os-useridentity, or os-useridentity off, has no address and is neither counted nor blocked; one taken out
+  of it is said on the quota's row. Without os-useridentity the page says a user's or a group's quota counts
+  nothing;
+- **an alert before the limit** - where os-netreport is installed and Settings' **Alerts** is on (as it is
+  by default): one when a quota reaches **Near the limit** (Settings, 80 % by default, of its volume or of
+  its minutes, whichever is further) and one when it goes over and is blocked, once a cycle each, and again
+  after a Reset. The plugin leaves each as a JSON file in `/var/db/os-quota/alerts`, in the form
+  os-netreport takes from os-xgs-npu; os-netreport's alert layer sends it by mail, a webhook or ntfy, with
+  its "Alerts from other XGS plugins" on, and removes it. Without os-netreport nothing is written, and the
+  page says so. At most 100 such files are kept, none for more than a day, so an os-netreport that does
+  not read them fills nothing;
 - **the count** - once a minute, from cron, from pf's states (below), every byte of the host's
   connections: to and from the firewall itself too, so a proxy on it hides nothing, and what the
   coprocessor forwards where os-xgs-npu gives pf its counts;
@@ -87,10 +112,11 @@ Time and volume quotas per host - per user and group with os-useridentity is the
 - **a new cycle** - the count starts again from nothing and the host passes again; **Reset** on a
   quota's row does the same by hand, now. A boot in the middle of a cycle loses no count: the counts are
   kept in `/var/db/os-quota`, and a read at the end of the boot fills the table again;
-- **the cards and tabs** - the hosts over a quota, those at 80 % or more of one, what the quotas counted
+- **the cards and tabs** - the hosts over a quota, those near one (Near the limit), what the quotas counted
   in their cycles with the last read, the last error - and a fifth card where os-xgs-npu is installed
-  with its "Count hardware traffic in pf" off. Then Quotas (each quota with what its host used of its
-  volume and its minutes, its cycle's end and its state, Reset, Apply) and Settings.
+  with its "Count hardware traffic in pf" off. Then Quotas (each quota with what its host, user or group
+  used of its volume and its minutes, a user's or a group's addresses now, its cycle with its start day and
+  its end, its state, Reset, Apply) and Settings.
 
 ## How a host is counted
 
@@ -166,16 +192,15 @@ empty, and an owner's own value stays his.
 
 ## Not yet, and why
 
-- **quotas per user and per group** - the plan's phase 2, with os-useridentity's map of addresses to
-  users; so is a cycle that starts on a day the owner chooses.
-- **an alert before the limit** - phase 2 as well, through os-netreport's alert layer.
-- **the lab** - none of this has run on an appliance yet. The plan's tests: a known volume through a
-  connection in hardware and one through the host against a small quota, the block and the cut at the
-  limit with the overshoot measured, many short connections, a time quota, a cycle's start, a reboot in
-  the middle of a cycle, a filter reload while a host is blocked, removal - on the second XGS 3300, the
-  XGS 136 and a plain OPNsense - and the idle devices for Minute of use above. With them, the block's
-  rules as pf loads them, a host over its quota on a network whose rules keep it away from the firewall,
-  and the cut after a boot, after the plugin off and on, and on a CARP master's return.
+- **the lab for the second part** - a user's and a group's quota through os-useridentity's tables on
+  the second XGS 3300, the XGS 136 and a plain OPNsense, an address passing to another user, a weekly and
+  a monthly cycle from a chosen start day, and the alerts sent through os-netreport: not run yet. Of the
+  first part's lab, a daily cycle across midnight on the two appliances is still to run, and Minute of
+  use above from a real idle phone or laptop - the lab's idle machines give only its floor.
+- **an alert in the GUI's language** - its subject and text are written in English, as os-xgs-npu's are;
+  os-netreport sends them as they are.
+- **a quota for each member of a group** - a group's quota is shared by its members; a row for each user
+  gives each one his own.
 - **IPv6 in hardware** - counted as IPv4 is by the code; phase 0's lab had no IPv6 to measure it with.
 - **the page in a browser** - not opened yet, in either theme or language.
 
@@ -212,6 +237,20 @@ On 2026-11-20, from this branch, away from an appliance - the checks, run under 
   changing, the alias missing or not the plugin's, the owner's alias of that name never emptied, pfctl
   refusing, off, a CARP backup, the reset, the command line and its lock, a read waiting for the lock
   while the removal takes its directory, the page's status;
+- **users, groups, start days and alerts** - `tools/test-people.py`, 63 checks with a stand-in pfctl and
+  os-useridentity's `uid_` tables: a quota's kind and the row of os-useridentity it names - gone, of the
+  wrong kind, off there, its alias not a table - and a `config.xml` of the first part read as before; a
+  week from each weekday, a month from the 15th and from the 31st, February in a leap year, December into
+  January, around the clock changes of three zones; a user's addresses counted together, one table read
+  once for two quotas, the firewall's own and link-local addresses left out, every address blocked and
+  cut once over, an address passing to another user out of the block and a new logon's in; a group's
+  quota; a user off, a table pf lacks, a row gone; a host's quota and a user's on one address; a row
+  given another user, or turned from a host into a user, starting anew; a changed start day starting a
+  new cycle, and the first part's weeks and months going on; the alerts - at Near the limit, once a
+  cycle, the over one alone when one read does both, again after a Reset and in the next cycle, none with
+  Alerts off or without os-netreport, the file in os-netreport's form and written whole, an outbox that
+  cannot be written said and tried again, old files and more than 100 taken away - and the page's
+  status of users and groups;
 - **the firewall hook** - `tools/test-firewall-hook.py`, 39 checks, os-xgs-npu's harness: the rules
   through each OPNsense's own method names (26.7, 26.7.3 to 26.7.8, 27.1), nothing but blocks, and what
   they do to a probe each way by pf's first quick match - DNS and the web GUI on the firewall left to the
@@ -222,17 +261,23 @@ On 2026-11-20, from this branch, away from an appliance - the checks, run under 
   os-xgs-npu's XGS model: made, refreshed, switched off where a rule names it, removed, the owner's of the
   same name left; the cut list keeping the owner's entries, the alias put there once and recorded, not
   put back once the owner took it out; and `aliases.php` run as configd runs it;
-- **the model** - `tools/test-model.php`, 40 checks: the hosts taken and refused, a limit required,
-  minutes within the cycle, the model's XML in step with the scripts - the minute threshold with no
-  default written, empty being the scripts' own value;
+- **the model** - `tools/test-model.php`, 49 checks: the hosts taken and refused, a host's row without a
+  host, a user's or a group's without its os-useridentity row, a limit required, minutes within the cycle,
+  the model's XML in step with the scripts - the minute threshold with no default written, empty being the
+  scripts' own value; the kinds, the weekdays and the month's days; Near the limit and the alerts by
+  default; the relation to os-useridentity's own rows; and no field named as one of OPNsense's legacy list
+  tags (`user`, `group`, `alias` among them), which its legacy parser would read as a list;
 - **the page's API** - `tools/test-mvc.php`, 19 checks: the status, Apply's order on and off, the Reset
-  and its id, the rows;
-- **the page's script** - `tools/test-page.py`, 27 checks, under node with a stand-in jQuery: the cards,
+  and its id, the rows and their fields;
+- **the page's script** - `tools/test-page.py`, 31 checks, under node with a stand-in jQuery: the cards,
   the quiet lines - the cut at the read that blocks, in hardware first or not, quota_over taken out of
-  XGS: Settings' cut list or not yet put there, and what each says - the grid's formatters, Reset asking
+  XGS: Settings' cut list or not yet put there, and what each says; os-useridentity missing for a quota of
+  a user or a group, os-netreport missing for the alerts - the grid's formatters - a user's and a group's
+  addresses, one gone from os-useridentity, the cycle with its start day - Reset asking
   first, Apply from each tab, the markup and the script in step, and the note under the grid on the
   overshoot and the block;
-- **the installation** - `tools/test-install.py`, 34 checks, the installer, the removal, the package's
+- **the installation** - `tools/test-install.py`, 34 checks, the installer, the removal - an alert not yet
+  sent taken away with the state - the package's
   scripts, `place-menu.sh` and the boot's hook in a temporary root: every file laid down with its mode and
   taken away, the menu at XGS 62 or under Firewall, nothing copied with a syntax error, the table taken
   out of pf, nothing done by the old package in an upgrade, cron's line and the boot's hook gone before a
@@ -240,13 +285,13 @@ On 2026-11-20, from this branch, away from an appliance - the checks, run under 
   again before the state goes, and every configd action the scripts and the page's API ask for in the
   plugin's actions file;
 - **the self-update** - `tools/test-self-update.py`, 45 checks, as os-blocklists has it;
-- **the strings** - `tools/check-strings.py`: each of the 84 strings the GUI shows is in `source.json`;
-  23 have their Arabic in opnsense-arabic already, the other 61 wait for it there;
+- **the strings** - `tools/check-strings.py`: each of the 117 strings the GUI shows is in `source.json`;
+  90 have their Arabic in opnsense-arabic already, the other 27 - the second part's - wait for it there;
 - **the rest** - every installed file removed by the uninstaller (`tools/check-uninstall.sh`), `php -l`,
   `py_compile` and pyflakes, `sh -n`, XML and JSON, nothing private, no Arabic in the code, the copyright
   line; and, by hand, the page kit (kit).
 
-Not tested: anything on an appliance (above).
+Not tested: the second part on an appliance, and what Not yet, and why lists (above).
 
 ## Installation
 
