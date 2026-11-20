@@ -73,7 +73,9 @@ Time and volume quotas per host, and per user and group with os-useridentity, fr
   coprocessor forwards where os-xgs-npu gives pf its counts;
 - **minutes of use** - a minute of the clock in which the host moved more than **Minute of use above**,
   in Settings, both ways together: empty unless the owner types a value, and empty is the plugin's own,
-  **100 KB, a provisional value** (below). 0 makes any byte a minute of use;
+  **100 KB, a provisional value** (below). 0 makes any byte a minute of use. A user's minute is what all
+  his addresses moved together, as a host's is; a group's is a minute in which one of its addresses moved
+  more than that, so the background of many idle members does not add up to a minute of use;
 - **the block** - a host over a quota goes into the pf table `quota_over`, an alias of type External in
   Firewall: Aliases that the plugin makes, and rules the plugin registers - never among the owner's in
   Firewall: Rules - block, on every interface and before the owner's rules, everything it sends past the
@@ -245,7 +247,8 @@ On 2026-11-20, from this branch, away from an appliance - the checks, run under 
   January, around the clock changes of three zones; a user's addresses counted together, one table read
   once for two quotas, the firewall's own and link-local addresses left out, every address blocked and
   cut once over, an address passing to another user out of the block and a new logon's in; a group's
-  quota; a user off, a table pf lacks, a row gone; a host's quota and a user's on one address; a row
+  quota, its minute of use one of its addresses' past the threshold, not 30 idle members' together; a user
+  off, a table pf lacks, a row gone; a host's quota and a user's on one address; a row
   given another user, or turned from a host into a user, starting anew; a changed start day starting a
   new cycle, and the first part's weeks and months going on; the alerts - at Near the limit, once a
   cycle, the over one alone when one read does both, again after a Reset and in the next cycle, none with

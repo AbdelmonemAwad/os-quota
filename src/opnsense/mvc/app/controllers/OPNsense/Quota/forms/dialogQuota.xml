@@ -42,7 +42,7 @@
         <id>quota.minutes</id>
         <label>Time (minutes of use)</label>
         <type>text</type>
-        <help>Minutes of use the quota allows in a cycle: minutes in which its host, user or group moved more than Settings' Minute of use above. Empty: no time limit.</help>
+        <help>Minutes of use the quota allows in a cycle: minutes in which its host or its user moved more than Settings' Minute of use above, all its addresses together - a group's, minutes in which one of its addresses did, so its idle members do not add up to one. Empty: no time limit.</help>
     </field>
     <field>
         <id>quota.cycle</id>

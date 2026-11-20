@@ -41,7 +41,7 @@
  "Megabytes the quota allows in a cycle, both ways together and to the firewall itself too (1 MB = 1,000,000 bytes; 1000 is 1 GB). Empty: no volume limit.",
  "Megabytes, from 1 to 1000000000, or empty for no volume limit.",
  "Minute of use above (KB)",
- "Minutes of use the quota allows in a cycle: minutes in which its host, user or group moved more than Settings' Minute of use above. Empty: no time limit.",
+ "Minutes of use the quota allows in a cycle: minutes in which its host or its user moved more than Settings' Minute of use above, all its addresses together - a group's, minutes in which one of its addresses did, so its idle members do not add up to one. Empty: no time limit.",
  "Minutes, from 1 to 44640, or empty for no time limit.",
  "Monday",
  "Month starts on day",

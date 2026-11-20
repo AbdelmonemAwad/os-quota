@@ -184,13 +184,13 @@ def pause(state):
 def fresh(q, begin, finish, now):
     return {'host': ident(q), 'cycle': cycle_of(q)[3], 'start': begin, 'end': finish, 'since': now,
             'up': 0, 'down': 0, 'minutes': 0, 'minute': None, 'minute_bytes': 0, 'minute_counted': False,
-            'over': False, 'over_at': None, 'why': [], 'addresses': [], 'own': False, 'reset_at': None,
+            'minute_each': {}, 'over': False, 'over_at': None, 'why': [], 'addresses': [], 'own': False, 'reset_at': None,
             'last_cycle': None, 'alerted': []}
 
 
 def zero(qs):
-    qs.update(up=0, down=0, minutes=0, minute_bytes=0, minute_counted=False, over=False, over_at=None, why=[],
-              alerted=[])
+    qs.update(up=0, down=0, minutes=0, minute_bytes=0, minute_counted=False, minute_each={}, over=False, over_at=None,
+              why=[], alerted=[])
 
 
 def quota_state(state, q, now):
@@ -230,10 +230,11 @@ def quota_state(state, q, now):
     return qs
 
 
-def moved(addresses, conns, before, after, now):
+def moved(addresses, conns, before, after, now, each=None):
     """(up, down): what the host of these addresses moved since the last read - up from it, down to it. A
     connection the last read held counts what it gained since; one it did not hold counts whole when it
-    began at or after `after`, and nothing yet when it began before."""
+    began at or after `after`, and nothing yet when it began before. Given a dict as each, what each of the
+    addresses moved, both ways, is added to it by address - a connection between two of them to both."""
     up = down = 0
     for key, c in conns.items():
         ini = c['initiator'] in addresses
@@ -250,6 +251,10 @@ def moved(addresses, conns, before, after, now):
             up, down = up + d0, down + d1
         else:
             up, down = up + d1, down + d0
+        if each is not None:
+            for end in {c['initiator'], c['responder']}:
+                if end in addresses:
+                    each[end] = each.get(end, 0) + d0 + d1
     return up, down
 
 
@@ -266,14 +271,27 @@ def snapshot(conns, before):
     return out
 
 
-def minute(qs, nbytes, threshold, now):
+def minute(qs, nbytes, threshold, now, each=None):
     """The time quota: the bytes of this minute of the clock, and the minute counted once they pass the
-    threshold. Two reads in one minute make one minute; a minute no read fell in counts with the next."""
+    threshold. Two reads in one minute make one minute; a minute no read fell in counts with the next.
+
+    A group's (each: what each of its addresses moved, by address) is counted once one of its addresses
+    passes the threshold in the minute, not its members' together: the threshold is one device's in use,
+    and the idle background of many members would add up past it every minute. A host's - a MAC's IPv4
+    and IPv6 are one device - and a user's count all their addresses together."""
     this = int(now // 60)
     if qs.get('minute') != this:
-        qs.update(minute=this, minute_bytes=0, minute_counted=False)
+        qs.update(minute=this, minute_bytes=0, minute_counted=False, minute_each={})
     qs['minute_bytes'] += nbytes
-    if not qs['minute_counted'] and qs['minute_bytes'] > threshold:
+    reached = qs['minute_bytes']
+    if each is not None:
+        kept = qs.get('minute_each')
+        kept = kept if isinstance(kept, dict) else {}
+        for address, n in each.items():
+            kept[address] = kept.get(address, 0) + n
+        qs['minute_each'] = kept
+        reached = max(kept.values(), default=0)
+    if not qs['minute_counted'] and reached > threshold:
         qs['minutes'] += 1
         qs['minute_counted'] = True
 
@@ -551,10 +569,11 @@ def tick(state, conf, alias, pf, fw, now):
         # the read that finds a quota new, or on again, only starts it: what came before it is not its own
         if conns is not None and qs['since'] < now:
             after = max(qs['since'], previous or qs['since'])
-            up, down = moved(wanted[q['uuid']], conns, before, after, now)
+            each = {} if q.get('kind') == 'group' else None
+            up, down = moved(wanted[q['uuid']], conns, before, after, now, each)
             qs['up'] += up
             qs['down'] += down
-            minute(qs, up + down, conf['minute_bytes'], now)
+            minute(qs, up + down, conf['minute_bytes'], now, each)
         why = judge(q, qs)
         if why and not qs['over']:
             qs['over_at'] = int(now)

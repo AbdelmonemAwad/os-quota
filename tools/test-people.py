@@ -17,7 +17,8 @@ What is checked:
   - a user's quota: the addresses its table holds counted together, one table read once a read for two
     quotas, the firewall's own and link-local addresses left out, the user over its quota with every
     address blocked, an address passing to another user out of the table, a new logon's address blocked
-    at the next read; a group's quota for all its addresses together; a row off in os-useridentity, a
+    at the next read; a group's quota for all its addresses together, its minute of use one of its addresses'
+    past the threshold, not its idle members' together, a user's all of his; a row off in os-useridentity, a
     table pf does not have, a row gone: nothing counted, nothing blocked; a host quota and a user quota on
     one address each counting it;
   - the kept state: a row given another user, or turned from a host into a user, starts anew; a changed
@@ -332,6 +333,35 @@ pf2.text = conn('192.0.2.40', 41000, 510, 10, 960, '0010')
 account.tick(state3, conf(qh, qu), OURS, pf2, fw, t0 + 60)
 check('a host\'s quota and a user\'s on one address: each counts it', (state3['quotas'][U1]['up'], state3['quotas'][U2]['up']),
       (500, 500))
+
+# --- a group's minutes of use: a minute in which one of its addresses was in use, not its idle members together
+members = ['192.0.2.%d' % (100 + i) for i in range(30)]
+pfm = Pf(tables={'uid_grp_staff': members, 'uid_usr_gina': members[:3]})
+qm = quota(U2, kind='group', person=who('Staff', 'uid_grp_staff', kind='group', ref=SALES), minutes=120)
+qgina = quota(U3, person=who('gina', 'uid_usr_gina', ref=ALICE), minutes=120)
+stm, got_m, busy = {}, [], {}
+
+
+def idle_read(at, idle, more=None):
+    """Every member's one connection, each idle at 40 KB a minute (the threshold 100 KB) for `idle` minutes,
+    with what `more` adds to an address for good."""
+    for a, n in (more or {}).items():
+        busy[a] = busy.get(a, 0) + n
+    pfm.text = ''.join(conn(a, 43000 + i, 0, 40000 * idle + busy.get(a, 0), 600 + at, '%04x' % (0x100 + i))
+                       for i, a in enumerate(members))
+    account.tick(stm, conf(qm, qgina), OURS, pfm, fw, t0 + at)
+    got_m.append((stm['quotas'][U2]['minutes'], stm['quotas'][U3]['minutes']))
+
+
+idle_read(0, 0)
+for k in (1, 2, 3):
+    idle_read(60 * k, k)
+idle_read(240, 4, {members[0]: 150000})                 # one member in use
+idle_read(300, 5, {members[1]: 30000})                  # 70 KB of one member this minute ...
+idle_read(330, 5, {members[1]: 40000})                  # ... and 110 KB by its second read
+check('a group of 30 idle members, 1.2 MB a minute together: no minute of use; one member past the threshold - '
+      "within a minute's two reads too - a minute; a user's three idle addresses together, 120 KB, a minute each",
+      got_m, [(0, 0), (0, 1), (0, 2), (0, 3), (1, 4), (1, 5), (2, 5)])
 
 # --- the kept state
 kept = state3['quotas'][U2]
