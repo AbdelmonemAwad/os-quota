@@ -230,11 +230,12 @@ On 2026-11-20, from this branch, away from an appliance - the checks, run under 
   states, bytes up from the end that made it, the ids with a gateway or route-to beside them, only the
   watched hosts' states read past their first line, the same answer with and without the quick look
   through, what a cut kills, and 100,000 states read;
-- **the count, the cycles and the block** - `tools/test-account.py`, 172 checks with a stand-in pfctl and
+- **the count, the cycles and the block** - `tools/test-account.py`, 173 checks with a stand-in pfctl and
   firewall: the settings from a `config.xml` - the minute threshold left empty among them - the hosts
-  taken and refused, the cycles in UTC and around the clock changes of Europe/Berlin, America/New_York and
-  America/Santiago (which changes at midnight), what a connection gained, a connection begun since, one
-  older, a tuple reused, a state ending first, a restart from the saved state, a second quota on one host,
+  taken and refused, the cycles in UTC and around the clock changes of Europe/Berlin, America/New_York,
+  America/Santiago (which changes at midnight) and America/Havana (whose 00:00 comes twice), what a
+  connection gained, a connection begun since, one older, a tuple reused, a state ending first, a
+  restart from the saved state, a second quota on one host,
   the minutes of use and their threshold, the cycle turning, a clock set back, a clock a day ahead and
   back, a real-time clock at 2001 after a boot, the table filled, emptied and filled again, the cut by the
   read that blocks, with os-xgs-npu or without it - a boot, the plugin off and on, a CARP master's return,
@@ -252,12 +253,12 @@ On 2026-11-20, from this branch, away from an appliance - the checks, run under 
   changing, the alias missing or not the plugin's, the owner's alias of that name never emptied, pfctl
   refusing, off, a CARP backup, the reset, the command line and its lock, a read waiting for the lock
   while the removal takes its directory, the page's status;
-- **users, groups, start days and alerts** - `tools/test-people.py`, 63 checks with a stand-in pfctl and
+- **users, groups, start days and alerts** - `tools/test-people.py`, 69 checks with a stand-in pfctl and
   os-useridentity's `uid_` tables: a quota's kind and the row of os-useridentity it names - gone, of the
   wrong kind, off there, its alias not a table - and a `config.xml` of the first part read as before; a
   week from each weekday, a month from the 15th and from the 31st, February in a leap year, December into
-  January, around the clock changes of three zones; a user's addresses counted together, one table read
-  once for two quotas, the firewall's own and link-local addresses left out, every address blocked and
+  January, around the clock changes of four zones - America/Havana's 00:00 twice among them; a user's
+  addresses counted together, one table read once for two quotas, the firewall's own and link-local addresses left out, every address blocked and
   cut once over, an address passing to another user out of the block and a new logon's in; a group's
   quota, its minute of use one of its addresses' past the threshold, not 30 idle members' together; a user
   off, a table pf lacks, a row gone; a host's quota and a user's on one address; a row
