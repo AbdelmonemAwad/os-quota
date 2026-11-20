@@ -223,8 +223,9 @@ namespace {
 
     /* the rows */
     $settings = new SettingsController();
-    check($settings->searchQuotasAction() === ['search', 'quotas.quota', ['enabled', 'host', 'volume', 'minutes', 'cycle',
-        'description'], 'host'], 'the grid: the rows\' fields, sorted by host');
+    check($settings->searchQuotasAction() === ['search', 'quotas.quota', ['enabled', 'kind', 'host', 'identity_user',
+        'identity_group', 'volume', 'minutes', 'cycle', 'week_day', 'month_day', 'description'], 'host'],
+        'the grid: the rows\' fields - what each is for, its user or group, its start days - sorted by host');
     check($settings->getQuotaAction('u1') === ['get', 'quota', 'quotas.quota', 'u1'] &&
         $settings->addQuotaAction() === ['add', 'quota', 'quotas.quota', null] &&
         $settings->setQuotaAction('u1') === ['set', 'quota', 'quotas.quota', 'u1', null] &&

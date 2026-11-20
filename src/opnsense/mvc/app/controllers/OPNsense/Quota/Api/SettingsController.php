@@ -14,11 +14,16 @@ class SettingsController extends ApiMutableModelControllerBase
     protected static $internalModelName = 'quota';
     protected static $internalModelClass = '\OPNsense\Quota\Quota';
 
-    /* the quota rows: a host each, by volume, by minutes of use, or both */
+    /* the quota rows: a host, a user or a group each, by volume, by minutes of use, or both */
 
     public function searchQuotasAction()
     {
-        return $this->searchBase('quotas.quota', ['enabled', 'host', 'volume', 'minutes', 'cycle', 'description'], 'host');
+        return $this->searchBase(
+            'quotas.quota',
+            ['enabled', 'kind', 'host', 'identity_user', 'identity_group', 'volume', 'minutes', 'cycle', 'week_day', 'month_day',
+             'description'],
+            'host'
+        );
     }
 
     public function getQuotaAction($uuid = null)

@@ -8,8 +8,10 @@ the script asks of it.
 
 What is checked: the cards for a status that cannot be read, the plugin off, a host over and one near, the
 last error, the fifth card when os-xgs-npu does not give pf the hardware's counts; the quiet lines each
-shown when it should be, and what those of the cut say; the grid's formatters - the host and a MAC's addresses, the volume used of its
-limit, the minutes, the cycle and its end, each state; the Reset command asking first, then calling the
+shown when it should be, and what those of the cut say - os-useridentity missing for a quota of a user or a
+group, os-netreport missing for the alerts; the grid's formatters - the host and a MAC's addresses, a user's and a
+group's with theirs, one gone from User Identity, the volume used of its limit, the minutes, the cycle and its end -
+with its start day - each state; the Reset command asking first, then calling the
 API with the row's id; Apply from each tab; every formatter the grid's columns name defined, and every
 element the script looks for by id on the page.
 
@@ -109,7 +111,7 @@ function cards() {
 function quiet() {
     const out = {};
     ['qt-off', 'qt-project', 'qt-project-pf', 'qt-alone', 'qt-backup', 'qt-unlisted', 'qt-unlisted-new', 'qt-noalias',
-     'qt-notours'].forEach(function (id) {
+     'qt-notours', 'qt-noidentity', 'qt-noreport'].forEach(function (id) {
         out[id] = elements[id] ? elements[id].shown : null;
     });
     return out;
@@ -146,6 +148,27 @@ out.unlisted_new = show(Object.assign({}, base, { project: true, count_to_pf: tr
 out.backup = show(Object.assign({}, base, { role: 'backup' }));
 out.noalias = show(Object.assign({}, base, { alias: null }));
 out.notours = show(Object.assign({}, base, { alias: { ours: false, enabled: true, external: false } }));
+const people = Object.assign({}, base, { people: 2, identity: false, alerts: true, netreport: false,
+    quotas: base.quotas.concat([
+        { uuid: 'u4', applies: 'user', kind: 'user', host: 'alice', addresses: ['192.0.2.20', '192.0.2.21'], used: 0, minutes: 0,
+          end: 1763683200, state: 'under', why: [], percent: 0, cycle: 'week' },
+        { uuid: 'u5', applies: 'group', kind: 'group', host: '', addresses: [], used: 0, minutes: 0, end: 1763683200,
+          state: 'gone', why: [], percent: 0, cycle: 'month' },
+        { uuid: 'u6', applies: 'user', kind: 'user', host: 'bob', addresses: [], used: 0, minutes: 0, end: 1763683200,
+          state: 'under', why: [], percent: 0, cycle: 'day' }]) });
+out.people = show(people);
+out.people_ok = show(Object.assign({}, people, { identity: true, netreport: true }));
+out.people_noalerts = show(Object.assign({}, people, { alerts: false }));
+show(people);
+const fp = grids['grid-quotas'].options.formatters;
+out.pcells = {
+    user: fp.host({}, { uuid: 'u4', host: '', identity_user: 'alice' }),
+    group_gone: fp.host({}, { uuid: 'u5', host: '', identity_group: 'Sales' }),
+    user_none: fp.host({}, { uuid: 'u6', host: '', identity_user: 'bob' }),
+    week: fp.cycle({}, { uuid: 'u4', cycle: 'Weekly, from its start day 00:00', week_day: 'Wednesday' }).replace(/until .*<\/span>/, 'until …</span>'),
+    month: fp.cycle({}, { uuid: 'u5', cycle: 'Monthly, from its start day 00:00', month_day: '15' }).replace(/until .*<\/span>/, 'until …</span>'),
+    gone: fp.state({}, { uuid: 'u5' })
+};
 
 show(base);
 const f = g.options.formatters;
@@ -208,7 +231,23 @@ check('on: what the cards say under their figures', [out['on']['cards'][0][3], o
       ['blocked until their cycle starts again', '80 % or more of a quota', '12 connections'])
 check('on, without os-xgs-npu: the line that says the cut is done here, alone',
       out['on']['quiet'], {'qt-off': False, 'qt-project': False, 'qt-project-pf': False, 'qt-alone': True, 'qt-backup': False,
-                           'qt-unlisted': False, 'qt-unlisted-new': False, 'qt-noalias': False, 'qt-notours': False})
+                           'qt-unlisted': False, 'qt-unlisted-new': False, 'qt-noalias': False, 'qt-notours': False,
+                           'qt-noidentity': False, 'qt-noreport': False})
+check('quotas of users or groups without os-useridentity, and Alerts on without os-netreport: each said; neither once they '
+      'are installed; Alerts off: nothing said of os-netreport',
+      [(o['quiet']['qt-noidentity'], o['quiet']['qt-noreport']) for o in (out['people'], out['people_ok'], out['people_noalerts'])],
+      [(True, True), (False, False), (True, False)])
+p = out['pcells']
+check('a user: its name and the addresses User Identity maps to it; a group gone from User Identity: its name alone; a user '
+      'with no logon', [p['user'], p['group_gone'], p['user_none']],
+      ['<i class="fa fa-fw fa-user"></i> alice <span class="text-muted"><span dir="ltr">192.0.2.20, 192.0.2.21</span></span>',
+       '<i class="fa fa-fw fa-users"></i> Sales',
+       '<i class="fa fa-fw fa-user"></i> bob <span class="text-muted">no address seen</span>'])
+check('the cycle with its start day: a weekday, a day of the month', [p['week'], p['month']],
+      ['Weekly, from its start day 00:00 · Wednesday <span class="text-muted">until …</span>',
+       'Monthly, from its start day 00:00 · day 15 <span class="text-muted">until …</span>'])
+check('a quota whose user or group is gone from User Identity: said', p['gone'],
+      '<span class="text-danger">not found in User Identity</span>')
 check('off: grey cards, the line that says it', ([c[0] for c in out['off']['cards']], out['off']['cards'][0][2],
                                                  out['off']['quiet']['qt-off'], out['off']['quiet']['qt-alone']),
       (['', '', '', ''], 'off', True, False))
@@ -260,7 +299,7 @@ check('every formatter a column names is the grid\'s or OPNsense\'s own', sorted
       ['commands', 'rowtoggle'])
 # base_form's own: its Apply button by apply_btn_id, and the progress mark beside it
 ids = (set(re.findall(r'\bid="([\w-]+)"', MARKUP)) | set(re.findall(r"'apply_btn_id': '([\w-]+)'", MARKUP)) |
-       {'frm_general_progress'})
+       set(re.findall(r"base_dialog\", \[[^]]*'id': '([\w-]+)'", MARKUP)) | {'frm_general_progress'})
 asked = set(re.findall(r"\$\('#([\w-]+)'\)", SCRIPT))
 check('every element the script looks for by id is on the page, or base_form\'s',
       sorted(asked - ids), [])

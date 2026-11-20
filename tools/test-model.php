@@ -12,8 +12,11 @@
  * with colons, hyphens or neither; refused, an address that is unspecified, "this network", loopback,
  * link-local, multicast or the IPv4 broadcast, a MAC all zeros, the broadcast or multicast, a network,
  * a name; a row with neither volume nor minutes told on its volume; minutes past what its cycle holds
- * told on its minutes; each row told on its own fields; and the model's own XML in step - its
- * defaults (off, 100 KB) and its options - with scripts/quota/settings.py's.
+ * told on its minutes; each row told on its own fields; a host's row without a host told on it, a
+ * user's or a group's without its User Identity row told on that field, and its Host not looked at;
+ * and the model's own XML in step - its defaults (off, 100 KB, Near the limit 80 %, alerts on), its
+ * options (the kinds, the cycles, the weekdays), the month's days - with scripts/quota/settings.py's,
+ * and none of its elements named as one of OPNsense's legacy list tags.
  *
  *   php tools/test-model.php
  */
@@ -134,9 +137,10 @@ namespace {
         return $out;
     }
 
-    function row($host, $volume = '1000', $minutes = '', $cycle = 'day')
+    function row($host, $volume = '1000', $minutes = '', $cycle = 'day', $kind = 'host', $user = '', $group = '')
     {
-        return ['host' => $host, 'volume' => $volume, 'minutes' => $minutes, 'cycle' => $cycle];
+        return ['host' => $host, 'volume' => $volume, 'minutes' => $minutes, 'cycle' => $cycle, 'kind' => $kind,
+                'identity_user' => $user, 'identity_group' => $group];
     }
 
     $taken = [
@@ -171,7 +175,15 @@ namespace {
     check(saved(['u1' => row('host.example', '', '')]) ===
         [['quotas.quota.u1.host', 'An IPv4 or IPv6 address, or a MAC address.'],
          ['quotas.quota.u1.volume', 'Give a volume, minutes of use, or both.']], 'two faults of one row: both told');
-    check(saved(['u1' => row('', '1')]) === [], 'an empty host: the field\'s own Required says it, not said twice');
+    check(saved(['u1' => row('', '1')]) === [['quotas.quota.u1.host', 'Give the host: an IPv4 or IPv6 address, or a MAC address.']],
+        'a host\'s row without a host: told on the host');
+    check(saved(['u1' => row('', '1', '', 'day', 'user', 'a1'), 'u2' => row('host.example', '1', '', 'week', 'group', '', 'g1')]) === [],
+        'a user\'s and a group\'s row with their User Identity rows: taken, their Host not looked at');
+    check(saved(['u1' => row('', '1', '', 'day', 'user', '', 'g1'), 'u2' => row('', '1', '', 'day', 'group', 'a1', '')]) ===
+        [['quotas.quota.u1.identity_user', 'Choose a user of User Identity.'],
+         ['quotas.quota.u2.identity_group', 'Choose a group of User Identity.']],
+        'a user\'s row without a user, a group\'s without a group: each told on its own field');
+    check(saved(['u1' => array_merge(row('192.0.2.10'), ['kind' => ''])]) === [], 'a row with no kind, as of phase 1: a host\'s');
 
     /* the model's XML and the scripts' reading of it - read as text: not every PHP the checks run on has
        SimpleXML */
@@ -200,7 +212,42 @@ namespace {
         array_keys(Quota::CYCLE_MINUTES) === $options, 'the cycles: the same three in the model, its check and settings.py');
     check(element($xml, 'quotas/quota/minutes/MaximumValue') === '44640' && Quota::CYCLE_MINUTES['month'] === 44640,
         'the longest time quota is a month of 31 days');
-    $mask = element($xml, 'quotas/quota/host/Mask');
+    preg_match_all('#<(\w+)>[^<]*</\1>#', (string)element($xml, 'quotas/quota/kind/OptionValues'), $found);
+    check($found[1] === ['host', 'user', 'group'] && array_keys(Quota::KIND_FIELDS) === $found[1] &&
+        strpos($settings, "KINDS = ('host', 'user', 'group')") !== false && element($xml, 'quotas/quota/kind/Default') === 'host',
+        'the kinds: the same three in the model, its check and settings.py; a host\'s by default');
+    preg_match_all('#value="(\d)"#', (string)element($xml, 'quotas/quota/week_day/OptionValues'), $found);
+    check($found[1] === ['1', '2', '3', '4', '5', '6', '7'] && element($xml, 'quotas/quota/week_day/Default') === '1',
+        'the weekdays: 1 to 7, Monday first and by default, as cycles.py numbers them');
+    check(element($xml, 'quotas/quota/month_day/MinimumValue') === '1' && element($xml, 'quotas/quota/month_day/MaximumValue') === '31' &&
+        element($xml, 'quotas/quota/month_day/Default') === '1', 'the day of the month: 1 to 31, the 1st by default');
+    check(element($xml, 'general/near_percent/Default') === '80' && strpos($settings, 'NEAR_PERCENT = 80') !== false &&
+        element($xml, 'general/alerts/Default') === '1', 'Near the limit 80 % and the alerts on by default, as settings.py has them');
+    preg_match('#<identity_user\b[^>]*>.*?<source>([^<]+)</source>\s*<items>([^<]+)</items>#s', $xml, $user);
+    preg_match('#<identity_group\b[^>]*>.*?<source>([^<]+)</source>\s*<items>([^<]+)</items>#s', $xml, $group);
+    check(array_slice($user, 1) === ['OPNsense.UserIdentity.UserIdentity', 'users.user'] &&
+        array_slice($group, 1) === ['OPNsense.UserIdentity.UserIdentity', 'groups.group'] &&
+        strpos($settings, "'OPNsense/UserIdentity/users/user'") !== false &&
+        strpos($settings, "'OPNsense/UserIdentity/groups/group'") !== false,
+        'a user and a group from os-useridentity\'s rows, the same ones settings.py reads');
+    /* config.inc's listtags() of OPNsense 26.7: an element of one of these names is read into the legacy
+       array as a list wherever it is */
+    $listtags = ['acls', 'alias', 'aliasurl', 'allowedip', 'allowedhostname', 'authserver', 'bridged', 'build_port_path',
+        'ca', 'cacert', 'cert', 'crl', 'clone', 'config', 'container', 'columnitem', 'dhcp_ranges', 'disk', 'dnsserver',
+        'dnsupdate', 'domainoverrides', 'element', 'encryption-algorithm-option', 'field', 'fieldname', 'gateway_item',
+        'gateway_group', 'gif', 'gre', 'group', 'hash-algorithm-option', 'hosts', 'ifgroupentry', 'igmpentry',
+        'interface_array', 'item', 'key', 'lagg', 'lbpool', 'member', 'menu', 'mobilekey', 'monitor_type', 'mount', 'npt',
+        'ntpserver', 'onetoone', 'openvpn-server', 'openvpn-client', 'openvpn-csc', 'option', 'package', 'passthrumac',
+        'phase1', 'phase2', 'ppp', 'pppoe', 'priv', 'proxyarpnet', 'pool', 'pages', 'pipe', 'radnsserver', 'roll', 'route',
+        'row', 'rrddatafile', 'rule', 'schedule', 'service', 'servernat', 'servers', 'serversdisabled', 'staticmap',
+        'subqueue', 'tab', 'timerange', 'tunnel', 'user', 'vip', 'virtual_server', 'vlan', 'winsserver', 'wolentry',
+        'widget'];
+    preg_match_all('#<([A-Za-z_][\w-]*)\s+type="#', $xml, $found);
+    check(array_values(array_intersect($found[1], $listtags)) === [],
+        'no field of the model named as a legacy list tag (user, group, alias...), which config.inc would read as a list');
+    /* the field, not the kind's option of the same name */
+    preg_match('#<host type="TextField">.*?<Mask>(.*?)</Mask>#s', $xml, $m);
+    $mask = $m[1] ?? '';
     $through = true;
     foreach (array_keys($taken) as $text) {
         $through = $through && preg_match($mask, trim($text)) === 1;
