@@ -55,7 +55,9 @@ Time and volume quotas per host, and per user and group with os-useridentity, fr
   Over it, every one of those addresses is blocked and its connections cut, as a host's; an address that
   passes to another user leaves the block at the next read, and the address of a new logon joins it. An
   address is counted for the user its table held it for at the read: what it moved since the last read
-  goes to that user, so the count is as right as os-useridentity's map. A user or a group switched off in
+  goes to that user, so the count is as right as os-useridentity's map. A shared address - a terminal
+  server's, or the devices behind a router - is one user's at a time, the last logon's, and all it moves
+  is counted for him and blocked with him. A user or a group switched off in
   os-useridentity, or os-useridentity off, has no address and is neither counted nor blocked; one taken out
   of it is said on the quota's row. Without os-useridentity the page says a user's or a group's quota counts
   nothing;

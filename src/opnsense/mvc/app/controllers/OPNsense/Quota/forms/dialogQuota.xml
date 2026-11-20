@@ -12,7 +12,7 @@
         <id>quota.kind</id>
         <label>Applies to</label>
         <type>dropdown</type>
-        <help>A host, or a user or a group of User Identity (os-useridentity): a user's or a group's quota counts the addresses User Identity maps to it at each read, all of them together, and blocks them all when it is over. An address is counted for the user it was mapped to when it moved the traffic.</help>
+        <help>A host, or a user or a group of User Identity (os-useridentity): a user's or a group's quota counts the addresses User Identity maps to it at each read, all of them together, and blocks them all when it is over. What an address moves is counted once a minute, for the user it is mapped to at the read after it moved it.</help>
     </field>
     <field>
         <id>quota.host</id>

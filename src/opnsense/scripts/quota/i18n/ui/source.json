@@ -1,7 +1,7 @@
 [
  "A cycle of this length holds %d minutes at most.",
  "A day of the month, from 1 to 31.",
- "A host, or a user or a group of User Identity (os-useridentity): a user's or a group's quota counts the addresses User Identity maps to it at each read, all of them together, and blocks them all when it is over. An address is counted for the user it was mapped to when it moved the traffic.",
+ "A host, or a user or a group of User Identity (os-useridentity): a user's or a group's quota counts the addresses User Identity maps to it at each read, all of them together, and blocks them all when it is over. What an address moves is counted once a minute, for the user it is mapped to at the read after it moved it.",
  "A quota is near its limit from this share of its volume or of its minutes, whichever is larger: the Quotas tab and the cards say so, and an alert goes once a cycle. 80 by default.",
  "A share from 1 to 99 %.",
  "A time quota counts minutes of use: a minute of the clock in which the host moved more than this many kilobytes, both ways together (1 KB = 1,000 bytes), so a device that only keeps itself connected in the background uses none. 0: any byte makes a minute of use. Empty: the plugin's own value, 100 KB in this release - a first value, until a measurement of idle devices sets it; left empty, a later release's value applies.",
