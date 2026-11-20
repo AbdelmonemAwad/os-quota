@@ -53,7 +53,13 @@ Time and volume quotas per host, and per user and group with os-useridentity, fr
   os-useridentity maps to the user, or to the group's members - and counts them together, as one quota: a
   group's quota is the group's, shared by its members; a quota of each member's own is a row for each user.
   Over it, every one of those addresses is blocked and its connections cut, as a host's; an address that
-  passes to another user leaves the block at the next read, and the address of a new logon joins it. An
+  passes to another user leaves the block at the next read, and the address of a new logon joins it. A
+  blocked address keeps its way to a logon, so that it can pass: what it sends to the domain controllers
+  os-useridentity names, and to the captive portal's own ports while os-useridentity takes the portal's
+  sessions, is left out of the block, not let through - the owner's rules decide it as they did before.
+  Without that, the next user at a blocked PC behind the firewall would log on with cached credentials,
+  the domain controller would write no event, and the address would stay the over user's until
+  os-useridentity's lifetime for it ended. An
   address is counted for the user its table held it for at the read: what it moved since the last read
   goes to that user, so the count is as right as os-useridentity's map. A shared address - a terminal
   server's, or the devices behind a router - is one user's at a time, the last logon's, and all it moves
@@ -86,7 +92,10 @@ Time and volume quotas per host, and per user and group with os-useridentity, fr
   AH by what it carries, as pf looks through AH and filters the protocol inside (on the XGS 136, AH
   carrying IP in IP met the IP in IP rule; the rule for AH itself meets only a fragment pf cannot look
   into). Another protocol addressed to the firewall, a routing protocol's, stays the owner's rules' to
-  decide. DNS and the web GUI are left out of the block, not let through: OPNsense's anti-lockout rule and
+  decide. While a user's or a group's quota is on, the way to a logon is left out too (above): pf tags
+  what a blocked address sends past the firewall, then, for IPv4, what of that goes to a domain
+  controller, and the block takes only the first tag. DNS and the web GUI are left out of the block, not
+  let through: OPNsense's anti-lockout rule and
   the owner's own rules decide them as they did before the host went over, so a quota locks nobody out -
   the owner on his own PC among them - and lets nobody in where the owner's rules keep a network away
   from the firewall. Every rule is a block. The host keeps its address: OPNsense's own DHCP and IPv6
@@ -198,8 +207,9 @@ empty, and an owner's own value stays his.
 ## Not yet, and why
 
 - **the lab for the second part** - a user's and a group's quota through os-useridentity's tables on
-  the second XGS 3300, the XGS 136 and a plain OPNsense, an address passing to another user, a weekly and
-  a monthly cycle from a chosen start day, and the alerts sent through os-netreport: not run yet. Of the
+  the second XGS 3300, the XGS 136 and a plain OPNsense, an address passing to another user - a logon at a
+  blocked PC to a domain controller beyond the firewall, and at the captive portal - a weekly and a
+  monthly cycle from a chosen start day, and the alerts sent through os-netreport: not run yet. Of the
   first part's lab, a daily cycle across midnight on the two appliances is still to run, and Minute of
   use above from a real idle phone or laptop - the lab's idle machines give only its floor.
 - **an alert in the GUI's language** - its subject and text are written in English, as os-xgs-npu's are;
@@ -258,12 +268,16 @@ On 2026-11-20, from this branch, away from an appliance - the checks, run under 
   cannot be written said and tried again, old files and more than 100 taken away at every read, with no
   new alert too, the over alert saying since when it is blocked - and the page's
   status of users and groups;
-- **the firewall hook** - `tools/test-firewall-hook.py`, 39 checks, os-xgs-npu's harness: the rules
+- **the firewall hook** - `tools/test-firewall-hook.py`, 52 checks, os-xgs-npu's harness: the rules
   through each OPNsense's own method names (26.7, 26.7.3 to 26.7.8, 27.1), nothing but blocks, and what
-  they do to a probe each way by pf's first quick match - DNS and the web GUI on the firewall left to the
-  anti-lockout and the owner's rules, everything else of a host over its quota blocked, a host under it
-  never matched - the web GUI's ports as core's anti-lockout has them, nothing while off or without the
-  plugin's own alias, a refusing object not stopping the reload;
+  they do to a probe each way by pf's first quick match and its sticky tags - DNS and the web GUI on the
+  firewall left to the anti-lockout and the owner's rules, everything else of a host over its quota
+  blocked, a host under it never matched - the web GUI's ports as core's anti-lockout has them, nothing
+  while off or without the plugin's own alias, a refusing object not stopping the reload; the way to a
+  logon with a user's quota on - the domain controllers and the portal's ports of each zone left to the
+  owner's rules, the rest blocked, none of it with hosts' quotas only, os-useridentity off or missing, the
+  portal's source off, or no domain controller that is an IPv4 address, one row and one zone as
+  config.xml's legacy array holds them;
 - **the alias** - `tools/test-aliases.php`, 28 checks, with stand-ins for OPNsense's Alias model and
   os-xgs-npu's XGS model: made, refreshed, switched off where a rule names it, removed, the owner's of the
   same name left; the cut list keeping the owner's entries, the alias put there once and recorded, not
