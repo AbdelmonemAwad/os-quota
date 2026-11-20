@@ -5,8 +5,9 @@
 #
 """Quotas' settings, read straight out of config.xml by element name: the plugin's own
 (models/OPNsense/Quota/Quota.xml - the names here are not free), the alias it owns in Firewall:
-Aliases, and what it reads of os-xgs-npu's XGS: Settings - the cut list, and whether the hardware's
-counts are given to pf.
+Aliases, what it reads of os-xgs-npu's XGS: Settings - the cut list, and whether the hardware's counts
+are given to pf - and os-useridentity's users and groups, whose pf tables hold the addresses a quota
+for a user or a group counts.
 
 Nothing here writes. A config.xml that cannot be read gives the defaults with read False, and every
 caller does nothing it would regret on them: the plugin is off by default.
@@ -37,7 +38,15 @@ DESCRIPTION = 'Quotas: hosts over their quota'
 OWNED = 'Quotas:'
 
 CYCLES = ('day', 'week', 'month')
+KINDS = ('host', 'user', 'group')
 MB = 1000 * 1000
+
+# The page's "near the limit", and the alert before the limit: this share of a quota or more.
+NEAR_PERCENT = 80
+
+# os-useridentity's tables: an External alias each, named uid_ (its model's mask), whose pf table of the
+# same name holds the addresses of the user or the group now.
+IDENTITY_TABLE = re.compile(r'^uid_[A-Za-z0-9_]{1,27}$')
 
 MAC = re.compile(r'^[0-9a-f]{2}([:-]?)[0-9a-f]{2}(\1[0-9a-f]{2}){4}$')
 
@@ -99,22 +108,56 @@ def host(text):
     return ('address', ip.compressed)
 
 
+def identities(root):
+    """({uuid: {'kind', 'name', 'enabled', 'table'}}, whether os-useridentity is on): its users and
+    groups, table the name of the row's alias when it is one of its tables, else None."""
+    found = {}
+    for path, kind in (('OPNsense/UserIdentity/users/user', 'user'), ('OPNsense/UserIdentity/groups/group', 'group')):
+        for node in root.findall(path):
+            table = _text(node, 'alias')
+            found[node.get('uuid') or ''] = {
+                'kind': kind, 'name': _text(node, 'name'), 'enabled': _text(node, 'enabled', '1') == '1',
+                'table': table if IDENTITY_TABLE.match(table) else None,
+            }
+    general = root.find('OPNsense/UserIdentity/general')
+    return found, general is not None and _text(general, 'enabled', '0') == '1'
+
+
 def quota_rows(root):
     """The quota rows, each with its uuid, in config order; a row the scripts cannot read is kept with
-    host None so the page can say so."""
+    host None (a host's) or who None (a user's or a group's) so the page can say so.
+
+    A quota is a host's (kind host, as every row of phase 1), or a user's or a group's of os-useridentity:
+    who is then that row of its Users or Groups - its name, whether it is on there, and its pf table - or
+    None when os-useridentity has no such row (taken out, or os-useridentity not installed). A group's
+    quota is the group's own: what all the addresses its table holds move, together."""
     out = []
+    people, identity_on = identities(root)
     for node in root.findall('OPNsense/Quota/quotas/quota'):
         volume = _int(_text(node, 'volume'), 0, 1, 1000000000)
         minutes = _int(_text(node, 'minutes'), 0, 1, 44640)
         cycle = _text(node, 'cycle', 'day')
+        kind = _text(node, 'kind', 'host')
+        kind = kind if kind in KINDS else 'host'
+        ref = _text(node, 'identity_' + kind) if kind != 'host' else ''
+        who = people.get(ref) if ref else None
+        if who is not None and who['kind'] != kind:
+            who = None
+        if who is not None:
+            who = dict(who, uuid=ref, on=identity_on and who['enabled'])
         out.append({
             'uuid': node.get('uuid') or '',
             'enabled': _text(node, 'enabled', '1') == '1',
-            'host_text': _text(node, 'host'),
-            'host': host(_text(node, 'host')),
+            'kind': kind,
+            'host_text': _text(node, 'host') if kind == 'host' else (who['name'] if who else ''),
+            'host': host(_text(node, 'host')) if kind == 'host' else None,
+            'ref': ref,
+            'who': who,
             'volume': volume * MB if volume else None,
             'minutes': minutes or None,
             'cycle': cycle if cycle in CYCLES else 'day',
+            'week_day': _int(_text(node, 'week_day'), 1, 1, 7),
+            'month_day': _int(_text(node, 'month_day'), 1, 1, 31),
             'description': _text(node, 'description'),
         })
     return out
@@ -123,7 +166,7 @@ def quota_rows(root):
 def read(path=None):
     out = {
         'read': False, 'enabled': False, 'minute_bytes': MINUTE_KB * 1000, 'quotas': [],
-        'xgs': False, 'cut_lists': [], 'count_to_pf': None, 'cut_in_hardware': None, 'cut_added': [],
+        'near': NEAR_PERCENT / 100.0, 'alerts': True, 'xgs': False, 'cut_lists': [], 'count_to_pf': None, 'cut_in_hardware': None, 'cut_added': [],
     }
     try:
         root = ET.parse(path or CONFIG).getroot()
@@ -136,6 +179,8 @@ def read(path=None):
         # empty, or nothing there: the plugin's own value
         out['minute_bytes'] = _int(_text(general, 'minute_threshold'), MINUTE_KB, 0, 1000000) * 1000
         out['cut_added'] = [u for u in _text(general, 'cut_added').split(',') if u.strip()]
+        out['near'] = _int(_text(general, 'near_percent'), NEAR_PERCENT, 1, 99) / 100.0
+        out['alerts'] = _text(general, 'alerts', '1') != '0'
     out['quotas'] = quota_rows(root)
     xgs = root.find('OPNsense/XGS/general')
     out['xgs'] = xgs is not None

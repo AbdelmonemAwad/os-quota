@@ -1369,14 +1369,15 @@ with tempfile.TemporaryDirectory() as tmp:
            got['cut_listed'], got['project'], got['alias']),
           (80.0, 50.0, ['volume'], 1, True, True, {'ours': True, 'enabled': True, 'external': True}))
     check('status: every key the page reads', sorted(got),
-          sorted(['alias', 'count_to_pf', 'counts', 'cut_in_hardware', 'cut_listed', 'cut_recorded', 'enabled', 'error',
-                  'last', 'minute_bytes', 'near_percent', 'project', 'quotas', 'read', 'role', 'table', 'xgs']))
+          sorted(['alerts', 'alias', 'count_to_pf', 'counts', 'cut_in_hardware', 'cut_listed', 'cut_recorded', 'enabled',
+                  'error', 'identity', 'last', 'minute_bytes', 'near_percent', 'netreport', 'people', 'project', 'quotas',
+                  'read', 'role', 'table', 'xgs']))
     check('status: quota_over in the cut list, not put there by the plugin (its record empty)',
           (got['cut_listed'], got['cut_recorded']), (True, False))
     check('status of a row: every key the grid reads', sorted(got['quotas'][0]),
-          sorted(['addresses', 'cycle', 'description', 'down', 'enabled', 'end', 'host', 'kind', 'minutes',
-                  'minutes_limit', 'over', 'over_at', 'percent', 'reset_at', 'start', 'state',
-                  'up', 'used', 'uuid', 'volume', 'why']))
+          sorted(['addresses', 'applies', 'cycle', 'description', 'down', 'enabled', 'end', 'host', 'kind', 'minutes',
+                  'minutes_limit', 'month_day', 'over', 'over_at', 'percent', 'reset_at', 'start', 'state', 'table',
+                  'up', 'used', 'uuid', 'volume', 'week_day', 'who_on', 'why']))
 
 print('%d of %d checks failed' % (failures, checks) if failures else '%d checks passed' % checks)
 sys.exit(1 if failures else 0)

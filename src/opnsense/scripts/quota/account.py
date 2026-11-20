@@ -9,7 +9,10 @@ is measured, not guessed), and when the page's Apply or Reset asks.
 Each read:
 
   1. which addresses each quota's host has now: the address itself, or a MAC's addresses as OPNsense's
-     host discovery has them (hosts.py) - never one of the firewall's own;
+     host discovery has them (hosts.py); for a quota of a user or a group, the addresses os-useridentity's
+     table of that user or group holds now (pfctl -t uid_... -T show) - never one of the firewall's own.
+     An address is counted for the user its table held it for at this read: one that passes to another
+     user between two reads is counted for the new one from the last read on;
   2. pf's states read once (states.py), one count per connection, only those of a watched address;
   3. what each connection moved since the last read added to each quota whose host is one of its ends -
      every byte, to and from the firewall itself too (settled point 8). A connection the last read did
@@ -17,13 +20,20 @@ Each read:
      before the plugin was turned on - counts from here on, never what it carried before;
   4. a minute of use (the time quota) is a minute of the clock in which the host moved more than the
      threshold Settings gives, both ways together - PROVISIONAL default, see settings.MINUTE_KB;
-  5. a quota whose cycle has turned starts again from nothing: its host passes again;
+  5. a quota whose cycle has turned starts again from nothing: its host passes again. A cycle is a day, a
+     week from the weekday the owner chose, or a month from the day of the month he chose (cycles.py);
+     changing a quota's cycle or its start day starts its count again, as a new cycle;
   6. the addresses of every host over a quota put in the table, the others taken out (enforce.py), and
      the connections such a host has open cut by this read, at once (settled point 6): on the coprocessor
      first where os-xgs-npu is installed, then their pf states - with os-xgs-npu or without it, but not
      where the owner took quota_over out of XGS: Settings' cut list (cut_here()); and where os-xgs-npu is
      installed, what the coprocessor dropped for an address the table has lost handed back to the host -
      a cycle started again, a Reset, a quota changed or removed, the plugin off (hand_back()).
+
+And an alert for os-netreport, where it is installed and Settings' Alerts are on: one when a quota reaches
+Settings' "Near the limit" share (80 % by default) and one when it goes over, once a cycle each - a JSON
+file in /var/db/os-quota/alerts/, which os-netreport's alert layer sends by mail, a webhook or ntfy and
+removes, as it does os-xgs-npu's (leave_alert()).
 
 Everything is kept in /var/db/os-quota/state.json after each read - the counts of the cycle, the last
 read's per-connection counts - so a restart or a boot in the middle of a cycle loses no count and counts
@@ -68,9 +78,13 @@ except ImportError:                     # not on every system the tests run on
 STATE_DIR = '/var/db/os-quota'
 STATE = STATE_DIR + '/state.json'
 LOCK = STATE_DIR + '/account.lock'
+OUTBOX = STATE_DIR + '/alerts'                   # read by os-netreport's alert layer
 PROJECT = '/usr/local/opnsense/scripts/xgs'      # os-xgs-npu's scripts, its hwdrop.py among them
+NETREPORT = '/usr/local/opnsense/scripts/netreport'
+OUTBOX_KEEP = 100       # alert files kept at most, and for at most OUTBOX_AGE seconds: an os-netreport
+OUTBOX_AGE = 86400      # that does not read this outbox - an older release - never fills the disk
 SLACK = 2               # seconds: pf prints a state's age in whole seconds
-NEAR = 0.8              # the page's "near the limit": 80 % of a quota, as os-netreport's cap
+NEAR = settings.NEAR_PERCENT / 100.0     # the page's "near the limit" when Settings gives no other
 WAIT = 50               # seconds a read waits for another one to end
 CLOCK = 3600            # seconds: a kept cycle that begins further than this ahead of the clock was begun by a
                         # clock that ran ahead
@@ -108,9 +122,11 @@ class Firewall:
     """What a read asks of the firewall beside pf: its interfaces, its neighbours, whether os-xgs-npu is
     there, and where its hwdrop.py is. Stand-ins replace it in the tests."""
 
-    def __init__(self, project=PROJECT):
+    def __init__(self, project=PROJECT, netreport=NETREPORT, outbox=OUTBOX):
         self.project = os.path.isdir(project)
         self.hwdrop = os.path.join(project, 'hwdrop.py')
+        self.netreport = os.path.isdir(netreport)
+        self.outbox = outbox
 
     def interfaces(self):
         return hosts.interfaces()
@@ -120,13 +136,31 @@ class Firewall:
 
 
 def name(q):
-    """How the log names a quota: its description, or its host."""
-    return q['description'] or q['host_text'] or q['uuid']
+    """How the log names a quota: its description, or its host - or its user or group."""
+    return q['description'] or label(q) or q['uuid']
+
+
+def label(q):
+    """What a quota is for, as the log and an alert say it: the host, or 'user alice', 'group Sales'."""
+    kind = q.get('kind', 'host')
+    if kind == 'host':
+        return q['host_text']
+    return '%s %s' % (kind, q['host_text']) if q['host_text'] else ''
 
 
 def ident(q):
-    """What a quota's state is kept for: its host as read, so another host in the same row starts anew."""
+    """What a quota's state is kept for: its host as read - or its user or group of os-useridentity, by
+    that row's uuid - so another host, user or group in the same row starts anew."""
+    kind = q.get('kind', 'host')
+    if kind != 'host':
+        return '%s %s' % (kind, q['ref']) if q.get('ref') else ''
     return '%s %s' % q['host'] if q['host'] else ''
+
+
+def cycle_of(q):
+    """(kind, week day, month day, spec) of a quota's cycle."""
+    wd, md = q.get('week_day', 1), q.get('month_day', 1)
+    return q['cycle'], wd, md, cycles.spec(q['cycle'], wd, md)
 
 
 def owned(alias):
@@ -148,14 +182,15 @@ def pause(state):
 
 
 def fresh(q, begin, finish, now):
-    return {'host': ident(q), 'cycle': q['cycle'], 'start': begin, 'end': finish, 'since': now,
+    return {'host': ident(q), 'cycle': cycle_of(q)[3], 'start': begin, 'end': finish, 'since': now,
             'up': 0, 'down': 0, 'minutes': 0, 'minute': None, 'minute_bytes': 0, 'minute_counted': False,
             'over': False, 'over_at': None, 'why': [], 'addresses': [], 'own': False, 'reset_at': None,
-            'last_cycle': None}
+            'last_cycle': None, 'alerted': []}
 
 
 def zero(qs):
-    qs.update(up=0, down=0, minutes=0, minute_bytes=0, minute_counted=False, over=False, over_at=None, why=[])
+    qs.update(up=0, down=0, minutes=0, minute_bytes=0, minute_counted=False, over=False, over_at=None, why=[],
+              alerted=[])
 
 
 def quota_state(state, q, now):
@@ -166,20 +201,24 @@ def quota_state(state, q, now):
     begins more than CLOCK ahead of the clock, and the clock is inside the cycle the kept one followed,
     that cycle goes on with its counts and what was counted since - so the turn the clock made early gives
     neither a cycle for free nor one that does not turn at its real end. A clock further behind - a
-    real-time clock that lost its time, until NTP sets it - changes nothing: the cycle kept goes on."""
-    begin, finish = cycles.current(q['cycle'], now)
+    real-time clock that lost its time, until NTP sets it - changes nothing: the cycle kept goes on.
+
+    A cycle is known by its spec (cycles.spec()): a quota whose cycle or start day the owner changed
+    starts a new cycle from nothing, as one whose cycle turned."""
+    kind, wd, md, spec = cycle_of(q)
+    begin, finish = cycles.current(kind, now, wd, md)
     qs = state['quotas'].get(q['uuid'])
     if not isinstance(qs, dict) or qs.get('host') != ident(q):
         qs = state['quotas'][q['uuid']] = fresh(q, begin, finish, now)
-    elif qs.get('cycle') != q['cycle'] or begin > (qs.get('start') or 0):
+    elif qs.get('cycle') != spec or begin > (qs.get('start') or 0):
         if qs.get('over'):
             log('%s: a new cycle - passes again' % name(q))
         left = {'cycle': qs.get('cycle'), 'start': qs.get('start'), 'up': qs.get('up', 0),
                 'down': qs.get('down', 0), 'minutes': qs.get('minutes', 0)}
         zero(qs)
-        qs.update(cycle=q['cycle'], start=begin, end=finish, last_cycle=left)
+        qs.update(cycle=spec, start=begin, end=finish, last_cycle=left)
     elif ((qs.get('start') or 0) - now > CLOCK and isinstance(qs.get('last_cycle'), dict) and
-          qs['last_cycle'].get('cycle') == q['cycle'] and qs['last_cycle'].get('start') == begin):
+          qs['last_cycle'].get('cycle') == spec and qs['last_cycle'].get('start') == begin):
         left = qs['last_cycle']
         log('%s: the clock is back in the cycle it had left early - that cycle goes on, with its counts' % name(q))
         qs.update(start=begin, up=qs.get('up', 0) + left.get('up', 0), down=qs.get('down', 0) + left.get('down', 0),
@@ -187,7 +226,7 @@ def quota_state(state, q, now):
     # on again - or a clock set back past it, which would otherwise stop the count until it came round
     if qs.get('since') is None or qs['since'] > now:
         qs['since'] = now
-    qs['end'] = cycles.end(qs['cycle'], qs['start'])
+    qs['end'] = cycles.end(kind, qs['start'], wd, md)
     return qs
 
 
@@ -237,6 +276,110 @@ def minute(qs, nbytes, threshold, now):
     if not qs['minute_counted'] and qs['minute_bytes'] > threshold:
         qs['minutes'] += 1
         qs['minute_counted'] = True
+
+
+def share(q, qs):
+    """How much of its quota the host has used: the larger of its volume's and its minutes' shares."""
+    shares = []
+    if q['volume']:
+        shares.append((qs.get('up', 0) + qs.get('down', 0)) / q['volume'])
+    if q['minutes']:
+        shares.append(qs.get('minutes', 0) / q['minutes'])
+    return max(shares) if shares else 0.0
+
+
+def size(n):
+    """Bytes as the page shows them: 1 KB = 1,000 bytes."""
+    value, unit = float(n), 'B'
+    for unit in ('B', 'KB', 'MB', 'GB', 'TB', 'PB'):
+        if value < 1000 or unit == 'PB':
+            break
+        value /= 1000
+    return '%d B' % n if unit == 'B' else '%.*f %s' % (0 if value >= 100 else 1, value, unit)
+
+
+def alert_record(q, qs, event, now):
+    """One alert for os-netreport's outbox: {"source", "kind", "at", "subject", "text", "facts"}, the form
+    it takes from os-xgs-npu's."""
+    used = qs.get('up', 0) + qs.get('down', 0)
+    parts = []
+    if q['volume']:
+        parts.append('%s of %s' % (size(used), size(q['volume'])))
+    if q['minutes']:
+        parts.append('%d of %d minutes of use' % (qs.get('minutes', 0), q['minutes']))
+    what = ', '.join(parts)
+    until = time.strftime('%Y-%m-%d %H:%M', time.localtime(qs['end']))
+    percent = int(share(q, qs) * 100)
+    if event == 'over':
+        subject = 'Over its quota, blocked: %s' % name(q)
+        text = ('%s is over its quota this cycle (%s) and is blocked until its cycle starts again at %s, or until '
+                'its count is reset on the Quotas page.' % (name(q), what, until))
+    else:
+        subject = 'Near its quota: %s' % name(q)
+        text = ('%s has used %d %% of its quota this cycle (%s). It is blocked when it reaches the limit; its '
+                'cycle starts again at %s.' % (name(q), percent, what, until))
+    return {'source': 'os-quota', 'kind': 'quota', 'at': int(now), 'subject': subject, 'text': text,
+            'facts': {'event': event, 'quota': name(q), 'for': label(q), 'kind': q.get('kind', 'host'),
+                      'used': used, 'volume': q['volume'] or 0, 'minutes': qs.get('minutes', 0),
+                      'minutes_limit': q['minutes'] or 0, 'percent': percent, 'cycle_end': until}}
+
+
+def tidy_outbox(outbox, now):
+    """The plugin's alert files no older than OUTBOX_AGE, OUTBOX_KEEP at most - the newest kept."""
+    try:
+        names = sorted(n for n in os.listdir(outbox) if n.startswith('quota-') and n.endswith('.json'))
+    except OSError:
+        return
+    found = []
+    for n in names:
+        path = os.path.join(outbox, n)
+        try:
+            found.append((os.lstat(path).st_mtime, path))
+        except OSError:
+            continue
+    found.sort()
+    for i, (mtime, path) in enumerate(found):
+        if now - mtime >= OUTBOX_AGE or i < len(found) - OUTBOX_KEEP + 1:
+            try:
+                os.unlink(path)
+            except OSError:
+                pass
+
+
+def leave_alert(fw, q, qs, event, now):
+    """The alert written to the outbox, whole or not at all (a temporary file renamed, as os-netreport
+    takes only *.json). Its name holds the quota, the cycle and the event, so it is one a cycle."""
+    os.makedirs(fw.outbox, mode=0o750, exist_ok=True)
+    tidy_outbox(fw.outbox, now)
+    base = 'quota-%s-%d-%s' % (q['uuid'], int(qs.get('start') or 0), event)
+    tmp = os.path.join(fw.outbox, '.' + base + '.tmp')
+    with open(tmp, 'w', encoding='utf-8') as handle:
+        json.dump(alert_record(q, qs, event, now), handle, sort_keys=True)
+    os.replace(tmp, os.path.join(fw.outbox, base + '.json'))
+
+
+def alerts(state, conf, fw, q, qs, now):
+    """Settings' Alerts, where os-netreport is installed to send them: when the quota first reaches the
+    near share this cycle, and when it first goes over - the over one alone when one read does both. An
+    alert is marked sent once it is in the outbox; one that could not be written is tried at the next
+    read and said as the page's Last error."""
+    if not conf.get('alerts', True) or not getattr(fw, 'netreport', False):
+        return 0
+    done = qs.setdefault('alerted', [])
+    if qs['over']:
+        event = 'over' if 'over' not in done else None
+    else:
+        event = 'near' if 'near' not in done and share(q, qs) >= conf.get('near', NEAR) else None
+    if event is None:
+        return 0
+    try:
+        leave_alert(fw, q, qs, event, now)
+    except OSError as error:
+        note_error(state, 'an alert for os-netreport could not be written: %s' % error, now)
+        return 0
+    done.extend(['near', 'over'] if event == 'over' else ['near'])
+    log('%s: %s - an alert left for os-netreport' % (name(q), 'over its quota' if event == 'over' else 'near its quota'))
+    return 1
 
 
 def judge(q, qs):
@@ -356,15 +499,23 @@ def tick(state, conf, alias, pf, fw, now):
         if not q['enabled'] and isinstance(state['quotas'].get(q['uuid']), dict):
             state['quotas'][q['uuid']].update(since=None, over=False, over_at=None, why=[])
 
-    # 1. each host's addresses now
+    # 1. each host's addresses now - a user's or a group's from os-useridentity's table, read once a table
     macs = {q['host'][1] for q in on if q['host'] and q['host'][0] == 'mac'}
     table, where, note = ({}, None, None)
     if macs:
         table, where, note = fw.neighbours()
     resolved = hosts.addresses_of(macs, table, mine)
+    people = {}
+    for q in on:
+        who = q.get('who')
+        if q.get('kind', 'host') != 'host' and who and who.get('on') and who.get('table') and who['table'] not in people:
+            people[who['table']] = identity_addresses(pf.show(who['table']), mine)
     wanted = {}
     for q in on:
-        if not q['host']:
+        if q.get('kind', 'host') != 'host':
+            who = q.get('who')
+            wanted[q['uuid']] = set(people.get(who['table'], ())) if who and who.get('on') and who.get('table') else set()
+        elif not q['host']:
             wanted[q['uuid']] = set()
         elif q['host'][0] == 'mac':
             wanted[q['uuid']] = resolved.get(q['host'][1], set())
@@ -411,6 +562,8 @@ def tick(state, conf, alias, pf, fw, now):
                 (name(q), ' and '.join(why), len(wanted[q['uuid']])))
         qs['over'] = bool(why)
         qs['why'] = why
+        if conns is not None and not qs['own']:
+            answer['alerts'] = answer.get('alerts', 0) + alerts(state, conf, fw, q, qs, now)
         if why:
             over |= wanted[q['uuid']]
         else:
@@ -467,6 +620,18 @@ def tick(state, conf, alias, pf, fw, now):
         state['over'] = sorted(over)
     answer['over'] = len(over)
     return answer
+
+
+def identity_addresses(held, mine):
+    """The addresses an os-useridentity table holds that can be a host's - never one of the firewall's
+    own - as pf prints them; held None (pf has no such table): none."""
+    out = set()
+    for text in held or ():
+        words = text.split()
+        found = settings.host(words[0]) if words else None
+        if found and found[0] == 'address' and found[1] not in mine:
+            out.add(found[1])
+    return out
 
 
 def reset(state, which, conf):

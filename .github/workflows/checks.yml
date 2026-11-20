@@ -64,6 +64,11 @@ jobs:
       - name: The count, the cycles and the block
         run: python3 tools/test-account.py
 
+      # Quotas for os-useridentity's users and groups, the cycles from a start day, and the alerts
+      # before the limit left for os-netreport, through stand-ins of pfctl and its uid_ tables.
+      - name: Users, groups, start days and alerts
+        run: python3 tools/test-people.py
+
       # The block rules, through each OPNsense's own method names.
       - name: The firewall hook
         run: python3 tools/test-firewall-hook.py
