@@ -330,8 +330,9 @@ def alert_record(q, qs, event, now):
     percent = int(share(q, qs) * 100)
     if event == 'over':
         subject = 'Over its quota, blocked: %s' % name(q)
-        text = ('%s is over its quota this cycle (%s) and is blocked until its cycle starts again at %s, or until '
-                'its count is reset on the Quotas page.' % (name(q), what, until))
+        since = time.strftime('%Y-%m-%d %H:%M', time.localtime(qs.get('over_at') or now))
+        text = ('%s is over its quota this cycle (%s), blocked since %s, until its cycle starts again at %s or its '
+                'count is reset on the Quotas page.' % (name(q), what, since, until))
     else:
         subject = 'Near its quota: %s' % name(q)
         text = ('%s has used %d %% of its quota this cycle (%s). It is blocked when it reaches the limit; its '
@@ -342,8 +343,10 @@ def alert_record(q, qs, event, now):
                       'minutes_limit': q['minutes'] or 0, 'percent': percent, 'cycle_end': until}}
 
 
-def tidy_outbox(outbox, now):
-    """The plugin's alert files no older than OUTBOX_AGE, OUTBOX_KEEP at most - the newest kept."""
+def tidy_outbox(outbox, now, room=0):
+    """The plugin's alert files no older than OUTBOX_AGE, OUTBOX_KEEP at most - the newest kept, and room
+    left for that many more. Done at every read, so a file os-netreport leaves - one that does not read
+    this outbox, its alerts turned off, or removed - goes after a day whether or not a new alert comes."""
     try:
         names = sorted(n for n in os.listdir(outbox) if n.startswith('quota-') and n.endswith('.json'))
     except OSError:
@@ -357,7 +360,7 @@ def tidy_outbox(outbox, now):
             continue
     found.sort()
     for i, (mtime, path) in enumerate(found):
-        if now - mtime >= OUTBOX_AGE or i < len(found) - OUTBOX_KEEP + 1:
+        if now - mtime >= OUTBOX_AGE or i < len(found) - OUTBOX_KEEP + room:
             try:
                 os.unlink(path)
             except OSError:
@@ -368,7 +371,7 @@ def leave_alert(fw, q, qs, event, now):
     """The alert written to the outbox, whole or not at all (a temporary file renamed, as os-netreport
     takes only *.json). Its name holds the quota, the cycle and the event, so it is one a cycle."""
     os.makedirs(fw.outbox, mode=0o750, exist_ok=True)
-    tidy_outbox(fw.outbox, now)
+    tidy_outbox(fw.outbox, now, room=1)
     base = 'quota-%s-%d-%s' % (q['uuid'], int(qs.get('start') or 0), event)
     tmp = os.path.join(fw.outbox, '.' + base + '.tmp')
     with open(tmp, 'w', encoding='utf-8') as handle:
@@ -487,6 +490,8 @@ def tick(state, conf, alias, pf, fw, now):
     for uuid in [u for u in state['quotas'] if u not in {q['uuid'] for q in conf['quotas']}]:
         del state['quotas'][uuid]
     answer = {'status': 'ok', 'at': int(now)}
+    if getattr(fw, 'outbox', None):
+        tidy_outbox(fw.outbox, now)
 
     if not conf['enabled']:
         pause(state)

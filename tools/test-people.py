@@ -27,7 +27,8 @@ What is checked:
     in the next cycle and after a Reset; none with Alerts off, none without os-netreport (and not marked,
     so one goes when it comes); Near the limit at 50 %; the file as os-netreport reads os-xgs-npu's, written
     whole; an outbox that cannot be written said as the last error and tried again; old files and more
-    than the cap taken away;
+    than the cap taken away, at every read - with no new alert too; the over alert saying since when it is
+    blocked, an hour later too;
   - the page's status: a user's and a group's rows, one gone, Near the limit from Settings, os-useridentity
     and os-netreport there or not.
 
@@ -430,9 +431,19 @@ with tempfile.TemporaryDirectory() as tmp:
     over = 'quota-%s-%d-over.json' % (U1, utc(2026, 11, 20))
     check('over: one alert, blocked', (files(), answer.get('alerts'), sorted(pf3.over)), ([over], 1, ['192.0.2.50']))
     with open(os.path.join(outbox, over), encoding='utf-8') as handle:
-        check('its subject and text', (json.load(handle)['subject']), 'Over its quota, blocked: user fay')
+        record = json.load(handle)
+    check('its subject and text: since when it is blocked, and until when', (record['subject'], record['text']),
+          ('Over its quota, blocked: user fay',
+           'user fay is over its quota this cycle (10.0 MB of 10.0 MB, 4 of 100 minutes of use), blocked since '
+           '2026-11-20 10:04, until its cycle starts again at 2026-11-21 00:00 or its count is reset on the Quotas page.'))
     step(11 * MB, 300)
     check('still over: no second alert', files(), [over])
+    os.unlink(os.path.join(outbox, over))
+    del st['quotas'][U1]['alerted']             # a state kept from before the alerts, the quota over since
+    step(11 * MB, 3600)
+    with open(os.path.join(outbox, over), encoding='utf-8') as handle:
+        check('over before the alerts came: the alert an hour later says it is blocked since then, 10:04',
+              'blocked since 2026-11-20 10:04,' in json.load(handle)['text'], True)
     check('no file left half written', [n for n in os.listdir(outbox) if not n.endswith('.json')], [])
     os.unlink(os.path.join(outbox, over))
     account.reset(st, U1, conf(qf))
@@ -502,6 +513,21 @@ with tempfile.TemporaryDirectory() as tmp:
     check('the outbox tidied: a file a day old gone, at most %d of the plugin\'s kept - the newest - and another\'s left'
           % account.OUTBOX_KEEP, (len(left), 'quota-old-1-near.json' in left, 'quota-many-000-near.json' in left,
                                   'other.json' in files()), (account.OUTBOX_KEEP, False, False, True))
+    # tidied at every read, a new alert or none: os-netreport not reading, its alerts off, or removed
+    for n in files():
+        os.unlink(os.path.join(outbox, n))
+    for n, age in (('quota-left-1-near.json', 86400 + 30), ('quota-left-1-over.json', 3600)):
+        path = os.path.join(outbox, n)
+        with open(path, 'w') as handle:
+            handle.write('{}')
+        os.utime(path, (t0 + 120 - age, t0 + 120 - age))
+    st = {}
+    step(0, 0, None, fw_none)
+    step(1000, 60, None, fw_none)
+    left_old = files()
+    step(2000, 120, conf(qf, alerts=False), fwn)
+    check('with no new alert, os-netreport gone or Alerts off: a file left a day goes at the next read, a newer one stays',
+          (left_old, files()), (['quota-left-1-near.json', 'quota-left-1-over.json'], ['quota-left-1-over.json']))
 
 # --- the page's status
 with tempfile.TemporaryDirectory() as tmp:

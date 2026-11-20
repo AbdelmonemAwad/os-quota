@@ -253,7 +253,8 @@ On 2026-11-20, from this branch, away from an appliance - the checks, run under 
   new cycle, and the first part's weeks and months going on; the alerts - at Near the limit, once a
   cycle, the over one alone when one read does both, again after a Reset and in the next cycle, none with
   Alerts off or without os-netreport, the file in os-netreport's form and written whole, an outbox that
-  cannot be written said and tried again, old files and more than 100 taken away - and the page's
+  cannot be written said and tried again, old files and more than 100 taken away at every read, with no
+  new alert too, the over alert saying since when it is blocked - and the page's
   status of users and groups;
 - **the firewall hook** - `tools/test-firewall-hook.py`, 39 checks, os-xgs-npu's harness: the rules
   through each OPNsense's own method names (26.7, 26.7.3 to 26.7.8, 27.1), nothing but blocks, and what
