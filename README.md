@@ -66,9 +66,8 @@ Time and volume quotas per host, and per user and group with os-useridentity, fr
   os-netreport takes from os-xgs-npu; os-netreport's alert layer sends it by mail, a webhook or ntfy, with
   its "Alerts from other XGS plugins" on, and removes it. Without os-netreport nothing is written, and the
   page says so. os-netreport reads these files from the release that adds them to its alert layer - not
-  released yet; an older one does
-  not. At most 100 such files are kept, none for more than a day, so an os-netreport that does
-  not read them fills nothing;
+  released yet; an older one does not. At most 100 such files are kept, none for more than a day, so an
+  os-netreport that does not read them fills nothing;
 - **the count** - once a minute, from cron, from pf's states (below), every byte of the host's
   connections: to and from the firewall itself too, so a proxy on it hides nothing, and what the
   coprocessor forwards where os-xgs-npu gives pf its counts;
