@@ -31,6 +31,9 @@
     .qt-note { padding: 0 15px 10px; }
     .qt-foot { padding: 0 15px 15px; }
     .qt-quiet > span { display: block; }
+    /* the tab's one line of context; the full help switch at the end of the line */
+    .qt-bar { padding: 10px 15px; }
+    .qt-bar .pull-right > * { margin-inline-start: 6px; }
 </style>
 
 <script>
@@ -188,6 +191,29 @@
             });
         }
 
+        /* the line beside a grid that says why it is empty, shown only while it is */
+        function empty_line(target, empty, text) {
+            $(target).text(plain(text)).toggle(!!empty);
+        }
+
+        /* the same line decided from the grid's own answer each time it loads - after an add or a delete
+           too - and not shown when a search phrase found nothing, or when the answer is not a list of rows
+           (a call that failed) */
+        function empty_by_grid(target, text) {
+            let phrase = '';
+            return {
+                requestHandler: function (request) {
+                    phrase = request && request.searchPhrase ? String(request.searchPhrase) : '';
+                    return request;
+                },
+                responseHandler: function (response) {
+                    const rows = response && Array.isArray(response.rows) ? response.rows : null;
+                    empty_line(target, !phrase && rows !== null && !rows.length, text);
+                    return response;
+                }
+            };
+        }
+
         /* The grid's rows are built by the API controller; the API escapes what it returns, so nothing here
            escapes it again. What each host used comes from the last status read. */
         $('#grid-quotas').UIBootgrid({
@@ -220,7 +246,7 @@
                     sequence: 300
                 }
             },
-            options: {
+            options: Object.assign(empty_by_grid('#qt-quotas-empty', "{{ lang._('No quota yet: add one with the + button, then Apply.') }}"), {
                 formatters: {
                     host: function (column, row) {
                         const q = use[row.uuid];
@@ -288,7 +314,7 @@
                             (q.state === 'near' ? ' <span class="text-muted">' + q.percent + ' %</span>' : '');
                     }
                 }
-            }
+            })
         });
 
         /* the cards, and the grid */
@@ -342,9 +368,10 @@
 <div class="text-muted clearfix qt-quiet" style="padding: 0 0 10px;">
     <button id="refreshAct" class="btn btn-default btn-xs pull-right" type="button" title="{{ lang._('Refresh') }}"><i class="fa fa-fw fa-refresh"></i></button>
     <span id="qt-off" style="display: none;">{{ lang._('Quotas is off: nothing is counted and no host is blocked.') }}</span>
-    <span id="qt-project" style="display: none;">{{ lang._('os-xgs-npu is installed: a connection in hardware is counted through its pf states, and a host that goes over its quota has its open connections cut at the read that blocks it, in hardware first.') }}</span>
-    <span id="qt-project-pf" style="display: none;">{{ lang._('os-xgs-npu is installed: a connection in hardware is counted through its pf states, and a host that goes over its quota has its open connections cut at the read that blocks it.') }}</span>
-    <span id="qt-alone" style="display: none;">{{ lang._('Without os-xgs-npu pf alone carries the traffic: a host that goes over its quota has its open connections cut at once.') }}</span>
+    {# how a host over its quota is cut, with os-xgs-npu or without, is an explanation: shown with full help, the one that holds here #}
+    <span id="qt-project" style="display: none;"><span class="hidden" data-for="help_for_page">{{ lang._('os-xgs-npu is installed: a connection in hardware is counted through its pf states, and a host that goes over its quota has its open connections cut at the read that blocks it, in hardware first.') }}</span></span>
+    <span id="qt-project-pf" style="display: none;"><span class="hidden" data-for="help_for_page">{{ lang._('os-xgs-npu is installed: a connection in hardware is counted through its pf states, and a host that goes over its quota has its open connections cut at the read that blocks it.') }}</span></span>
+    <span id="qt-alone" style="display: none;"><span class="hidden" data-for="help_for_page">{{ lang._('Without os-xgs-npu pf alone carries the traffic: a host that goes over its quota has its open connections cut at once.') }}</span></span>
     <span id="qt-backup" class="text-warning" style="display: none;">{{ lang._('This firewall is a CARP backup: the master counts and blocks, and nothing is counted here.') }}</span>
     <span id="qt-unlisted" class="text-warning" style="display: none;">{{ lang._('quota_over is not in the cut list of XGS: Settings: a host that goes over its quota keeps the connections it has open.') }}</span>
     <span id="qt-unlisted-new" class="text-warning" style="display: none;">{{ lang._('quota_over is not in the cut list of XGS: Settings yet - Apply puts it there. A host that goes over its quota has its open connections cut all the same, at the read that blocks it.') }}</span>
@@ -361,6 +388,12 @@
 
 <div class="tab-content content-box">
     <div id="quotas" class="tab-pane active">
+        <div class="qt-bar clearfix">
+            <span class="pull-right">
+                <span><i class="fa fa-info-circle fa-sm fa-fw text-primary"></i> <small>{{ lang._('full help') }}</small> <a href="#"><i class="fa fa-toggle-off fa-fw text-danger" id="show_all_help_quotas"></i></a></span>
+            </span>
+            <span class="text-muted">{{ lang._('A quota of volume or time for each host, user or group, and what it has used this cycle.') }}</span>
+        </div>
         <table id="grid-quotas" class="table table-condensed table-hover table-striped" data-editDialog="DialogQuota">
             <thead>
                 <tr>
@@ -386,10 +419,11 @@
                 </tr>
             </tfoot>
         </table>
-        <div class="text-muted qt-note">
+        <div id="qt-quotas-empty" class="text-muted qt-note" style="display: none;"></div>
+        <div class="hidden text-muted qt-note" data-for="help_for_quotas">
             {{ lang._('Each host is counted from pf\'s states once a minute: every byte of its connections, to and from the firewall itself too, and what the coprocessor forwards where os-xgs-npu gives pf its counts. A host goes past its limit by what it moves before the read that blocks it and cuts its open connections: up to a minute of its traffic - measured, 11.3 GB past a 500 MB quota at 4 Gbit/s on an XGS 3300, the read 22 s after the limit. Over its quota it is blocked until its cycle starts again or its count is reset here; DNS and the web GUI on the firewall stay as the anti-lockout rule and the owner\'s own rules make them, and what a port forward with a Pass filter rule lets in is not blocked.') }}
         </div>
-        <div class="text-muted qt-note">
+        <div class="hidden text-muted qt-note" data-for="help_for_quotas">
             {{ lang._('A user\'s or a group\'s quota counts the addresses User Identity maps to it at each read, all of them together: an address is counted for the user it was mapped to then, so the count is as right as that map.') }}
         </div>
         <div class="text-muted qt-note">

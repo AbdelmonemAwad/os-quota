@@ -130,7 +130,9 @@ Time and volume quotas per host, and per user and group with os-useridentity, fr
   in their cycles with the last read, the last error - and a fifth card where os-xgs-npu is installed
   with its "Count hardware traffic in pf" off. Then Quotas (each quota with what its host, user or group
   used of its volume and its minutes, a user's or a group's addresses now, its cycle with its start day and
-  its end, its state, Reset, Apply) and Settings.
+  its end, its state, Reset, Apply) and Settings. Quotas says in one line what it shows; how a host is
+  counted and blocked, and how a user's or a group's addresses are counted, are in its full help, the
+  switch at the end of that line, and so is what os-xgs-npu changes. An empty grid says how to add a quota.
 
 ## How a host is counted
 

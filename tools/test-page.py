@@ -13,7 +13,9 @@ group, os-netreport missing for the alerts; the grid's formatters - the host and
 group's with theirs, one gone from User Identity, the volume used of its limit, the minutes, the cycle and its end -
 with its start day - each state; the Reset command asking first, then calling the
 API with the row's id; Apply from each tab; every formatter the grid's columns name defined, and every
-element the script looks for by id on the page.
+element the script looks for by id on the page. And the page's standard (2026-11-22): the line that says the
+grid is empty, from each load of the grid's own - none, a search that found none, a row, none again, a call
+that failed - and the explanations, help blocks hidden until full help is on, with the tab's switch.
 
     python3 tools/test-page.py"""
 import html
@@ -172,6 +174,13 @@ out.pcells = {
 
 show(base);
 const f = g.options.formatters;
+/* the line that says the grid is empty: from each of its loads, a search and a failed call left out */
+out.empty = [['', { rows: [] }], ['alice', { rows: [] }], ['', { rows: [{}] }], ['', { rows: [] }], ['', { status: 'failed' }]]
+    .map(function (load) {
+        g.options.requestHandler({ searchPhrase: load[0] });
+        g.options.responseHandler(load[1]);
+        return elements['qt-quotas-empty'].shown ? elements['qt-quotas-empty'].text() : null;
+    });
 out.cells = {
     host_addr: f.host({}, { uuid: 'u1', host: '192.0.2.10' }),
     host_mac: f.host({}, { uuid: 'u2', host: '02:00:00:aa:bb:cc' }),
@@ -318,7 +327,8 @@ check('the note under the grid: the overshoot as measured, up to the read that b
 # what each line says of the cut: at the read that blocks, in hardware first only where "Cut in hardware" is on;
 # the owner's choice kept; no "within a minute" left on the page
 def line(ident):
-    return re.search(r'<span id="%s"[^>]*>\{\{ lang\._\(\'((?:[^\'\\]|\\.)*)\'\) \}\}</span>' % ident, MARKUP).group(1)
+    return re.search(r'<span id="%s"[^>]*>(?:<span class="hidden" data-for="help_for_page">)?'
+                     r'\{\{ lang\._\(\'((?:[^\'\\]|\\.)*)\'\) \}\}</span>' % ident, MARKUP).group(1)
 
 
 check('the lines of the cut: at the read that blocks it - in hardware first with "Cut in hardware" on, all the same '
@@ -329,6 +339,21 @@ check('the lines of the cut: at the read that blocks it - in hardware first with
        line('qt-unlisted').endswith('keeps the connections it has open.'),
        line('qt-alone').endswith('cut at once.'), 'within a minute' in TEXT),
       (True, True, True, True, True, False))
+
+# the page's standard (2026-11-22)
+NO_QUOTA = 'No quota yet: add one with the + button, then Apply.'
+check('the grid empty: said, with how to add one - not for a search, a row or a failed call', out['empty'],
+      [NO_QUOTA, None, None, NO_QUOTA, None])
+check('... its place beside the grid', '<div id="qt-quotas-empty" class="text-muted qt-note" style="display: none;"></div>'
+      in MARKUP, True)
+blocks = re.findall(r'<(?:div|span) ([^>]*data-for="help_for_[a-z]+"[^>]*)>', MARKUP)
+check('the explanations: five help blocks - the two under the grid, the three of os-xgs-npu - each hidden until '
+      'full help is on', [b.startswith('class="hidden') for b in blocks], [True] * 5)
+check('... and the Quotas tab\'s own switch for them', 'id="show_all_help_quotas"' in MARKUP, True)
+check('... the note under the grid one of them, the line of Apply still in view',
+      (re.search(r'data-for="help_for_quotas">\s*\{\{ lang\._\(\'Each host is counted', MARKUP) is not None,
+       re.search(r'<div class="text-muted qt-note">\s*\{\{ lang\._\(\'Changes here are counted', MARKUP) is not None),
+      (True, True))
 
 print('%d of %d checks failed' % (failures, checks) if failures else '%d checks passed' % checks)
 sys.exit(1 if failures else 0)
