@@ -115,6 +115,8 @@ class FakePf(enforce.Pf):
         self.fail = set(fail)
         self.events = events
         self.vanish = vanish
+        self.held = 0           # looks at pf's tables still finding quota_over a rule's
+        self.paused = 0
         super().__init__(run=self.fake)
 
     def fake(self, args):
@@ -144,8 +146,14 @@ class FakePf(enforce.Pf):
                 self.text = forget(self.text, args[3])
             return 0, ''
         if args == ['-v', '-s', 'Tables']:
-            return 0, ('-pa----\tquota_over\n' if self.table is not None else '') + '-pa-r--\tbogons\n'
+            flags = '-pa----'
+            if self.held:
+                flags, self.held = '-pa-r--', self.held - 1
+            return 0, (flags + '\tquota_over\n' if self.table is not None else '') + '-pa-r--\tbogons\n'
         return 1, 'pfctl: not this'
+
+    def pause(self, seconds):
+        self.paused += seconds
 
 
 ABSENT = os.path.join(ROOT, 'tools', 'no-such-folder', 'hwdrop.py')     # an os-xgs-npu with no hwdrop.py
@@ -1240,6 +1248,19 @@ with tempfile.TemporaryDirectory() as tmp:
     write_config(alias=False)
     code, out = cli('--gone', pf=pf)
     check('account.py --gone with the alias gone: the table killed', (out['killed'], pf.table), (True, None))
+    pf = FakePf('', table=set())
+    pf.held = 3
+    code, out = cli('--gone', pf=pf)
+    check("account.py --gone right after the reload, the table still a rule's for three looks: waited, then "
+          'killed', (out['killed'], pf.table, pf.paused), (True, None, 3))
+    pf = FakePf('', table=set())
+    pf.held = 1000
+    code, out = cli('--gone', pf=pf)
+    check("account.py --gone, the table a rule's all along: kept after %d seconds" % enforce.GONE_WAIT,
+          (out['killed'], pf.table, pf.paused), (False, set(), enforce.GONE_WAIT))
+    pf = FakePf('', table=None)
+    code, out = cli('--gone', pf=pf)
+    check('account.py --gone with no such table: nothing killed, no wait', (out['killed'], pf.paused), (False, 0))
     with open(config, 'w', encoding='utf-8') as handle:
         handle.write('<opnsense>')
     pf = FakePf('', table=set())

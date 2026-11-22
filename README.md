@@ -232,7 +232,7 @@ On 2026-11-20, from this branch, away from an appliance - the checks, run under 
   states, bytes up from the end that made it, the ids with a gateway or route-to beside them, only the
   watched hosts' states read past their first line, the same answer with and without the quick look
   through, what a cut kills, and 100,000 states read;
-- **the count, the cycles and the block** - `tools/test-account.py`, 175 checks with a stand-in pfctl and
+- **the count, the cycles and the block** - `tools/test-account.py`, 178 checks with a stand-in pfctl and
   firewall: the settings from a `config.xml` - the minute threshold left empty among them - the hosts
   taken and refused, the cycles in UTC and around the clock changes of Europe/Berlin, America/New_York,
   America/Santiago (which changes at midnight) and America/Havana (whose 00:00 comes twice), what a
@@ -254,7 +254,8 @@ On 2026-11-20, from this branch, away from an appliance - the checks, run under 
   senders stop, and what frees them - the firewall's own address never blocked, a MAC's addresses
   changing, the alias missing or not the plugin's, the owner's alias of that name never emptied, pfctl
   refusing, off, a CARP backup, the reset, the command line and its lock, a read waiting for the lock
-  while the removal takes its directory, the page's status;
+  while the removal takes its directory, the table taken out of pf by an Apply with Quotas off once pf
+  lets go of it - 30 seconds at most - the page's status;
 - **users, groups, start days and alerts** - `tools/test-people.py`, 69 checks with a stand-in pfctl and
   os-useridentity's `uid_` tables: a quota's kind and the row of os-useridentity it names - gone, of the
   wrong kind, off there, its alias not a table - and a `config.xml` of the first part read as before; a

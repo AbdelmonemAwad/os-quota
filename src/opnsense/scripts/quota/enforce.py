@@ -55,6 +55,7 @@ import os
 import subprocess
 import sys
 import threading
+import time
 
 import states
 
@@ -62,6 +63,7 @@ PFCTL = '/sbin/pfctl'
 TABLE = 'quota_over'
 BATCH = 64
 HW_DEADLINE = 5             # seconds the hardware step may take; then the pf cut goes on without it
+GONE_WAIT = 30              # seconds pf is given to let go of the table after a reload without the hook
 UNKNOWN = 'unknown'         # how many a hardware step dropped, when it was left at its deadline or failed
 _left = []                  # the hardware steps left at their deadline, while they still run
 
@@ -80,6 +82,10 @@ class Pf:
         except (OSError, subprocess.SubprocessError) as error:
             return 1, str(error)
         return done.returncode, (done.stdout or '') + (done.stderr or '')
+
+    def pause(self, seconds):
+        """A wait between two looks at pf; none in the tests."""
+        time.sleep(seconds)
 
     def show(self, table=TABLE):
         """What the table holds, or None when pf has no such table."""
@@ -315,19 +321,33 @@ def flush(pf):
     return sorted(held)
 
 
-def kill_table(pf):
+def kill_table(pf, wait=GONE_WAIT):
     """The table taken out of pf when its alias is gone and no rule uses it: a table outlives its alias
-    and goes on holding its addresses (os-blocklists, 2026-10-29). True when it was killed."""
-    status, out = pf.run(['-v', '-s', 'Tables'])
+    and goes on holding its addresses (os-blocklists, 2026-10-29). True when it was killed.
+
+    Right after the reload without the hook, pf still counts the old rules' references to the table for a
+    while: on the second XGS 3300 (2026-11-22) an Apply with Quotas off found it a rule's, left it, and the
+    empty table stayed in pf with nothing to take it out; its references were gone some 15 seconds later.
+    So pf is given wait seconds at most to let go of it first, as the removal gives it."""
+    waited = 0
+    while True:
+        status, out = pf.run(['-v', '-s', 'Tables'])
+        if status != 0:
+            return False
+        flags = None
+        for line in out.splitlines():
+            parts = line.split()
+            if len(parts) >= 2 and parts[1] == TABLE:
+                flags = parts[0]
+        if flags is None:
+            return False
+        if 'r' not in flags:
+            break
+        if waited >= wait:
+            return False
+        pf.pause(1)
+        waited += 1
+    status, text = pf.run(['-t', TABLE, '-T', 'kill'])
     if status != 0:
-        return False
-    for line in out.splitlines():
-        parts = line.split()
-        if len(parts) >= 2 and parts[1] == TABLE:
-            if 'r' in parts[0]:
-                return False
-            status, text = pf.run(['-t', TABLE, '-T', 'kill'])
-            if status != 0:
-                pf.errors.append('pfctl -t %s -T kill: %s' % (TABLE, text.strip()[:200]))
-            return status == 0
-    return False
+        pf.errors.append('pfctl -t %s -T kill: %s' % (TABLE, text.strip()[:200]))
+    return status == 0
