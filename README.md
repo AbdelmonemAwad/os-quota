@@ -232,7 +232,7 @@ On 2026-11-20, from this branch, away from an appliance - the checks, run under 
   states, bytes up from the end that made it, the ids with a gateway or route-to beside them, only the
   watched hosts' states read past their first line, the same answer with and without the quick look
   through, what a cut kills, and 100,000 states read;
-- **the count, the cycles and the block** - `tools/test-account.py`, 173 checks with a stand-in pfctl and
+- **the count, the cycles and the block** - `tools/test-account.py`, 175 checks with a stand-in pfctl and
   firewall: the settings from a `config.xml` - the minute threshold left empty among them - the hosts
   taken and refused, the cycles in UTC and around the clock changes of Europe/Berlin, America/New_York,
   America/Santiago (which changes at midnight) and America/Havana (whose 00:00 comes twice), what a
@@ -293,7 +293,7 @@ On 2026-11-20, from this branch, away from an appliance - the checks, run under 
   tags (`user`, `group`, `alias` among them), which its legacy parser would read as a list;
 - **the page's API** - `tools/test-mvc.php`, 19 checks: the status, Apply's order on and off, the Reset
   and its id, the rows and their fields;
-- **the page's script** - `tools/test-page.py`, 31 checks, under node with a stand-in jQuery: the cards,
+- **the page's script** - `tools/test-page.py`, 36 checks, under node with a stand-in jQuery: the cards,
   the quiet lines - the cut at the read that blocks, in hardware first or not, quota_over taken out of
   XGS: Settings' cut list or not yet put there, and what each says; os-useridentity missing for a quota of
   a user or a group, os-netreport missing for the alerts - the grid's formatters - a user's and a group's

@@ -549,6 +549,11 @@ def tick(state, conf, alias, pf, fw, now):
     # 2. pf's states, once - not at all when no host has an address to watch
     started = time.monotonic()
     conns = None if watched else {}
+    if not watched:
+        # nothing to read, but this is the minute's read all the same: the page's "last read" says when
+        # the plugin last looked, not when a host last had an address (a group switched off left it at
+        # the read before, minutes old, in the lab)
+        state['last'] = {'at': int(now), 'states': 0, 'connections': 0, 'took': 0.0, 'neighbours': where}
     if watched:
         text = pf.states()
         if text is None:

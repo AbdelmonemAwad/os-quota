@@ -1162,6 +1162,14 @@ state = {}
 pf = FakePf('', table=set())
 account.tick(state, conf(quota(U1, '02:00:00:00:00:99', volume=1)), OURS, pf, FakeFw(), t0)
 check('no host has an address to watch: pf\'s states not read', [c for c in pf.calls if c.startswith('-vvs')], [])
+check('no host has an address to watch: the read is still the last read, with no connection',
+      (state['last']['at'], state['last']['connections'], state['last']['states']), (int(t0), 0, 0))
+state = {}
+pf = FakePf(pair(50123, MB, 0, 1, ['0001', '0002']), table=set())
+account.tick(state, conf(qv), OURS, pf, fw, t0)
+account.tick(state, conf(quota(U1, '02:00:00:00:00:99', volume=1)), OURS, pf, FakeFw(), t0 + 60)
+check('a host that loses its address: the minute after says it read then, not the minute before',
+      state['last']['at'], int(t0) + 60)
 
 # --- reset
 state = {}
