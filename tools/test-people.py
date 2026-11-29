@@ -60,8 +60,15 @@ def check(name, got, want):
     print('%s %s%s' % ('ok  ' if ok else 'FAIL', name, '' if ok else ' - got %r, want %r' % (got, want)))
 
 
+# A zone whose rules a government changes is a test that breaks with the tz data: Cuba's, as tzdata
+# 2026f has it, keeps summer time through November 2026, and America/Havana no longer has a day with
+# 00:00 twice that year. Havana is taken by the rules the test is about, written out as POSIX TZ: back
+# from 01:00 to 00:00 on the first Sunday of November, forward from 00:00 on the second Sunday of March.
+RULES = {'America/Havana': 'CST5CDT,M3.2.0/0,M11.1.0/1'}
+
+
 def zone(name):
-    os.environ['TZ'] = name
+    os.environ['TZ'] = RULES.get(name, name)
     time.tzset()
 
 
