@@ -233,15 +233,16 @@ empty, and an owner's own value stays his.
   stand-in of the directory's answer: the test domain's directory did not answer on the days of the lab.
 - **on the XGS 136, a user's or a group's quota in hardware, and the logon through a captive portal** - its
   lab has no client on a port of its own other than the one that controls it, and no portal zone: both
-  ran on the second XGS 3300 only. Nor has the cut's count of a connection's last seconds (above) run
-  there yet: the box gave no answer on the lab's way to it that day.
+  ran on the second XGS 3300 only. The cut's count of a connection's last seconds (above) ran there on
+  pf's path only, for the same reason.
 - **a cycle across midnight on the second XGS 3300** - it ran on the XGS 136 only, for both parts: the
   second XGS 3300's test clients could not reach it on that day.
 - **the alerts by mail and by ntfy** - os-netreport sent them by webhook in the lab, which has no mail
   account or ntfy server.
 - **the over alert's figure** - the alert is written by the read that blocks the host, before the cut
   counts its connections' last seconds, so the volume it gives can be below what the page shows after the
-  cut, by what the cut counted: 34,744 bytes in the lab on 2026-11-30. The block is not affected.
+  cut, by what the cut counted: 34,744 bytes on the second XGS 3300, and 103,920 and 242,584 bytes on the
+  XGS 136, in the lab on 2026-11-30. The block is not affected.
 - **Minute of use above from a real idle phone or laptop** - the lab's idle machines give only its floor.
 - **an alert in the GUI's language** - its subject and text are written in English, as os-xgs-npu's are;
   os-netreport sends them as they are.
@@ -420,7 +421,7 @@ The second part on 2026-11-29, from 23d9055 (the code of ae1f6ef, with os-netrep
   did not turn;
 - **the removal** on the XGS 136 with a host blocked: rc 0, nothing left, the host passing.
 
-The second part on 2026-11-30, from 66855b1, on the second XGS 3300 only:
+The second part on 2026-11-30, from 66855b1, on the second XGS 3300:
 
 - **in hardware** - a stream at 1 MB/s past a user's 30 MB quota and one past a group's, cut by the read:
   counted 32,578,324 bytes against 32,612,080 to 32,616,652 that crossed the firewall (0.10 to 0.12 %
@@ -432,6 +433,21 @@ The second part on 2026-11-30, from 66855b1, on the second XGS 3300 only:
 - **on pf's path**, a stream kept off the coprocessor: '34.7 KB more counted before their states went',
   13,994,192 bytes counted against 14,011,244 that crossed (0.12 % short), nothing counted twice at the
   next read, one alert and one POST - with the over alert's figure below the page's (Not yet, above);
+- the install and the removal: rc 0, no package changed, nothing left;
+
+and on the XGS 136, on pf's path only - its test clients' traffic does not cross the coprocessor (Not yet,
+above) - with os-netreport's quota-alerts 2afbae3 for the alerts:
+
+- **the cut's count**, a stream at 1 MB/s past a host's 5 MB quota: '8 open connection(s) of 1 host
+  address(es) over their quota cut, 0 dropped in hardware first, 0 taken out of hardware with their last
+  counts; 243 KB more counted before their states went', 25,582,020 bytes counted against 25,633,980 that
+  crossed the firewall (0.20 % short); then **Quotas off**: the Apply in 19 s, the table gone, the host
+  passing;
+- **the alerts sent** by os-netreport's webhook, a user's 10 MB quota with Near at 80 %: near at 9,526,172
+  bytes, then over and cut with '104 KB more counted before their states went', 7,118,796 bytes counted
+  since the near read against 7,136,012 on the wire (0.24 % short); one POST for each and no third, none
+  with Alerts off - and the over alerts' figures below the page's by what the cut counted, 103,920 and
+  242,584 bytes (Not yet, above);
 - the install and the removal: rc 0, no package changed, nothing left.
 
 Not tested: what Not yet, and why lists (above).
