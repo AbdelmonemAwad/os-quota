@@ -28,6 +28,11 @@ What is checked:
     pf state is killed, with the host's addresses alone; its count in the answer and the system log; the
     pf cut going on without it - hwdrop.py missing or not loading, raising, past its deadline or stuck in
     the driver - and nothing asked of it without os-xgs-npu; within() itself;
+  - the take-out after the drop, with "Count hardware traffic in pf" on and not with it off, and what the
+    cut counts before the states go: what the take-out gave pf (the stand-in's release_addresses sets
+    it), a connection opened between the read and the cut, two quotas on the host, a quota the read only
+    started - new, or on again after a pause - without os-xgs-npu, nothing gained, a state the kill
+    missed, the cut's look at pf failing;
   - the hand-back: an address the table loses - a Reset, a new cycle, its quota removed or given another
     host, a MAC's address changed, the plugin off at the minute's read and at --flush - handed back from
     hardware, one it keeps not; its count in the answer and the log; hwdrop missing, older than
@@ -124,11 +129,17 @@ class FakePf(enforce.Pf):
         self.vanish = vanish
         self.held = 0           # looks at pf's tables still finding quota_over a rule's
         self.paused = 0
+        self.reads = []         # the text each next look at the states finds, in turn
+        self.mark_reads = False     # each look at the states in events too
         super().__init__(run=self.fake)
 
     def fake(self, args):
         self.calls.append(' '.join(args))
         if args[:1] == ['-vvs']:
+            if self.reads:
+                self.text = self.reads.pop(0)
+            if self.events is not None and self.mark_reads:
+                self.events.append(('states',))
             return (1, 'pfctl: cannot read') if 'states' in self.fail else (0, self.text)
         if args[:2] == ['-t', 'quota_over']:
             verb = args[3]
@@ -186,9 +197,9 @@ def quota(uuid, host, volume=None, minutes=None, cycle='day', enabled=True, desc
             'volume': volume, 'minutes': minutes, 'cycle': cycle, 'description': description}
 
 
-def conf(*quotas, enabled=True, minute_kb=100, cut_lists=(), cut_added=()):
+def conf(*quotas, enabled=True, minute_kb=100, cut_lists=(), cut_added=(), count_to_pf=None):
     return {'read': True, 'enabled': enabled, 'minute_bytes': minute_kb * 1000, 'quotas': list(quotas),
-            'xgs': bool(cut_lists or cut_added), 'cut_lists': list(cut_lists), 'count_to_pf': None,
+            'xgs': bool(cut_lists or cut_added), 'cut_lists': list(cut_lists), 'count_to_pf': count_to_pf,
             'cut_in_hardware': None, 'cut_added': list(cut_added)}
 
 
@@ -664,10 +675,13 @@ def drop_addresses(contains, path='/conf/config.xml'):
 
 def release_addresses(contains):
     hwdrop_events.events.append(('release_addresses', sorted(a for a in hwdrop_events.probe if a in contains)))
+    if hwdrop_events.given:
+        hwdrop_events.given()     # what the drivers give pf's states at a take-out
     return answer(contains)
 '''
 EVENTS = types.ModuleType('hwdrop_events')
 EVENTS.events, EVENTS.probe, EVENTS.result, EVENTS.lock, EVENTS.conns, EVENTS.each = [], [], 0, [], 20, 0.3
+EVENTS.given = None
 sys.modules['hwdrop_events'] = EVENTS
 hardware = tempfile.TemporaryDirectory()
 HWDROP = os.path.join(hardware.name, 'xgs', 'hwdrop.py')
@@ -734,27 +748,40 @@ def cut_lines(logged):
 
 
 CUT3 = '3 open connection(s) of 1 host address(es) over their quota cut'
+TAKEN = ' taken out of hardware with their last counts'
 answer, events, logged, took, kept = hw_over(3)
 check('with os-xgs-npu: a host gone over has its connections dropped on the coprocessor once, before the first pf '
-      'state is killed - then every state of it killed', kinds(events), ['drop_addresses', 'kill', 'kill', 'kill'])
-check('... the drop asked for the host\'s address alone', events[0], ('drop_addresses', ['192.0.2.10']))
-check('... how many it dropped in the answer, beside the kills', (answer.get('dropped'), answer.get('cut')), (3, 3))
-check('... and in the system log\'s line', cut_lines(logged), [CUT3 + ', 3 dropped in hardware first'])
+      'state is killed, then taken out of hardware with their states standing - then every state of it killed',
+      kinds(events), ['drop_addresses', 'release_addresses', 'kill', 'kill', 'kill'])
+check('... the drop and the take-out asked for the host\'s address alone', events[:2],
+      [('drop_addresses', ['192.0.2.10']), ('release_addresses', ['192.0.2.10'])])
+check('... how many it dropped and took out in the answer, beside the kills',
+      (answer.get('dropped'), answer.get('taken'), answer.get('cut')), (3, 3, 3))
+check('... and in the system log\'s line', cut_lines(logged), [CUT3 + ', 3 dropped in hardware first, 3' + TAKEN])
 check('... the module search path as it was', kept, True)
+answer, events, logged, took, kept = hw_over(3, settings_=dict(LISTED, count_to_pf=False))
+check('"Count hardware traffic in pf" off - a take-out would give pf nothing: dropped and cut, not taken out, the '
+      'connections left dropped on the coprocessor', (kinds(events), 'taken' in answer, cut_lines(logged)),
+      (['drop_addresses', 'kill', 'kill', 'kill'], False, [CUT3 + ', 3 dropped in hardware first']))
+answer, events, logged, took, kept = hw_over(3, settings_=dict(LISTED, count_to_pf=True))
+check('... on, as XGS: Settings says: taken out', kinds(events), ['drop_addresses', 'release_addresses', 'kill', 'kill',
+                                                                  'kill'])
 answer, events, logged, took, kept = hw_over(4, quota_=quota(U1, '02:00:00:aa:bb:cc', volume=MB),
                                              table={'02:00:00:aa:bb:cc': ['192.0.2.10', '2001:db8:1::10']})
-check('a MAC over its quota: both its addresses in the one drop', (events[0], answer.get('dropped'), cut_lines(logged)),
-      (('drop_addresses', ['192.0.2.10', '2001:db8:1::10']), 4,
-       ['3 open connection(s) of 2 host address(es) over their quota cut, 4 dropped in hardware first']))
+check('a MAC over its quota: both its addresses in the one drop and the one take-out',
+      (events[:2], answer.get('dropped'), cut_lines(logged)),
+      ([('drop_addresses', ['192.0.2.10', '2001:db8:1::10']), ('release_addresses', ['192.0.2.10', '2001:db8:1::10'])], 4,
+       ['3 open connection(s) of 2 host address(es) over their quota cut, 4 dropped in hardware first, 4' + TAKEN]))
 answer, events, logged, took, kept = hw_over(0)
 check('"Cut in hardware" off - hwdrop drops none: 0 in the answer and the log, every state killed as before',
-      (answer.get('dropped'), answer.get('cut'), cut_lines(logged)), (0, 3, [CUT3 + ', 0 dropped in hardware first']))
+      (answer.get('dropped'), answer.get('cut'), cut_lines(logged)),
+      (0, 3, [CUT3 + ', 0 dropped in hardware first, 0' + TAKEN]))
 answer, events, logged, took, kept = hw_over(3, settings_={'cut_lists': ['o1'], 'cut_added': [OURS['uuid']]})
 check('quota_over taken out of the cut list by the owner: nothing dropped in hardware, nothing killed, nothing said',
       (events, 'cut' in answer, 'dropped' in answer, cut_lines(logged)), ([], False, False, []))
 answer, events, logged, took, kept = hw_over(3, settings_={'cut_lists': ['o1']})
 check('quota_over not yet in the cut list: dropped in hardware first all the same',
-      (kinds(events), answer.get('dropped')), (['drop_addresses', 'kill', 'kill', 'kill'], 3))
+      (kinds(events), answer.get('dropped')), (['drop_addresses', 'release_addresses', 'kill', 'kill', 'kill'], 3))
 answer, events, logged, took, kept = hw_over(3, project=False, settings_={})
 check('without os-xgs-npu: nothing asked of a hwdrop.py, pf alone, the log\'s line as before',
       (kinds(events), 'dropped' in answer, cut_lines(logged)), (['kill', 'kill', 'kill'], False, [CUT3]))
@@ -770,11 +797,13 @@ check('a hwdrop.py that does not load: as with none, said, the module search pat
       (kinds(events), 'dropped' in answer, any('could not be loaded' in m for m in logged), kept),
       (['kill', 'kill', 'kill'], False, True, True))
 answer, events, logged, took, kept = hw_over(None)
-check('a hwdrop that raises: the pf cut goes on - every state killed - and how many it dropped is not known',
-      (kinds(events), answer.get('dropped'), answer.get('cut')), (['drop_addresses', 'kill', 'kill', 'kill'], 'unknown', 3))
-check('... said: what it raised, and the cut\'s line', (any('failed' in m and 'no table' in m for m in logged),
-                                                     cut_lines(logged)),
-      (True, [CUT3 + ', how many were dropped in hardware first is not known']))
+check('a hwdrop that raises: the pf cut goes on - every state killed - and how many it dropped and took out is not '
+      'known', (kinds(events), answer.get('dropped'), answer.get('taken'), answer.get('cut')),
+      (['drop_addresses', 'release_addresses', 'kill', 'kill', 'kill'], 'unknown', 'unknown', 3))
+check('... said: what it raised, at each step, and the cut\'s line',
+      (len([m for m in logged if 'failed' in m and 'no table' in m]),
+       any(m.startswith('the take-out from hardware for the cut\'s last counts failed') for m in logged), cut_lines(logged)),
+      (2, True, [CUT3 + ', how many were dropped in hardware first is not known, how many were' + TAKEN + ' is not known']))
 # past its deadline (1 s here): left there, the pf cut at once; stopped at its next connection, no verdict
 # after the deadline, the page place put back in its own thread
 saved = enforce.HW_DEADLINE
@@ -810,6 +839,116 @@ finally:
 check('... it ends', settle(), True)
 answer, events, logged, took, kept = hw_over(3)
 check('... and then the hardware step runs again', answer.get('dropped'), 3)
+# the cut's last counts: pf's states read again after the hardware steps, what they gained since the read
+# counted before they are killed - the coprocessor's last seconds, which the drivers give a state at its
+# take-out (the stand-in's release_addresses sets what pf then holds), and the seconds between the two looks
+QD = quota(U2, '192.0.2.10', volume=100 * MB, description='Desk too')
+QN = quota(U3, '192.0.2.10', volume=100 * MB, description='Desk, new')
+
+
+def look(events):
+    return [e[0] for e in events if e[0] in ('states', 'drop_addresses', 'release_addresses', 'kill')]
+
+
+def tail_over(given=None, reads=(), project=True, settings_=LISTED, quotas=None, then=None, vanish=True):
+    """A host gone over its 1 MB at t0 + 60 - 2,010,000 bytes at that read - with os-xgs-npu's hwdrop.py
+    (project) or without: `given` is what pf's states hold once the stand-in has taken the connections out
+    (the drivers' last counts), `reads` what each look at the states finds in turn, `quotas` the quotas
+    of the first read and `then` those of the second. (state, pf, firewall, the second read's answer, what
+    happened in order - each look at the states among it - what the log was told)"""
+    EVENTS.events[:], EVENTS.result, EVENTS.lock[:] = [], 1, []
+    EVENTS.probe = ['192.0.2.10']
+    state = {}
+    quotas = quotas or [qv]
+    pf = FakePf(pair(50123, 0, 0, 1, ['0001', '0002']), table=set(), events=EVENTS.events, vanish=vanish)
+    firewall = FakeFw(project=project, hwdrop=HWDROP)
+    account.tick(state, conf(*quotas, **settings_), OURS, pf, firewall, t0)
+    pf.text = pair(50123, 2 * MB, 10000, 61, ['0001', '0002'])
+    pf.reads, pf.mark_reads = list(reads), True
+    if given is not None:
+        EVENTS.given = lambda: setattr(pf, 'text', given)
+    EVENTS.events[:] = []
+    LOGGED.clear()
+    try:
+        answer = account.tick(state, conf(*(then or quotas), **settings_), OURS, pf, firewall, t0 + 60)
+    finally:
+        EVENTS.given = None
+    return state, pf, firewall, answer, list(EVENTS.events), list(LOGGED)
+
+
+LAST = pair(50123, 3500000, 12000, 63, ['0001', '0002'])         # 1,502,000 bytes more than the read found
+CUT2 = '2 open connection(s) of 1 host address(es) over their quota cut'
+state, pf, firewall, answer, events, logged = tail_over(given=LAST)
+check('the cut\'s last counts: the drop, the take-out, pf\'s states read again, then the kills',
+      look(events), ['states', 'drop_addresses', 'release_addresses', 'states', 'kill', 'kill'])
+check('... what the take-out gave pf counted before the states went: 2,010,000 at the read, 3,512,000 in all',
+      (q_state(state, U1)['up'], q_state(state, U1)['down'], answer.get('counted_at_cut')), (3500000, 12000, 1502000))
+check('... said in the cut\'s line', cut_lines(logged),
+      [CUT2 + ', 1 dropped in hardware first, 1' + TAKEN + '; 1.5 MB more counted before their states went'])
+check('... the minute\'s bytes too', q_state(state, U1)['minute_bytes'], 3512000)
+account.tick(state, conf(qv, **LISTED), OURS, pf, firewall, t0 + 120)
+check('... and the next read, the states gone, counts nothing more', (q_state(state, U1)['up'], q_state(state, U1)['down']),
+      (3500000, 12000))
+state, pf, firewall, answer, events, logged = tail_over(given=LAST, vanish=False)
+pf.killed = []
+account.tick(state, conf(qv, **LISTED), OURS, pf, firewall, t0 + 120)
+check('a state the kill missed, found again by the next read with the counts the cut read: not counted twice',
+      (q_state(state, U1)['up'], q_state(state, U1)['down'], state['conns'][next(iter(state['conns']))]['up']),
+      (3500000, 12000, 3500000))
+state, pf, firewall, answer, events, logged = tail_over(given=LAST + pair(50999, 300000, 0, 0, ['0009', '000a']))
+check('a connection the host opened between the read and the cut: counted whole, and cut',
+      (q_state(state, U1)['up'], answer.get('counted_at_cut'), sorted(pf.killed)),
+      (3800000, 1802000, ['0001/44128282', '0002/44128282', '0009/44128282', '000a/44128282']))
+state, pf, firewall, answer, events, logged = tail_over(given=LAST, quotas=[qv, QD])
+check('two quotas on the host: each given the last counts, the cut\'s line counting each connection once',
+      (q_state(state, U1)['up'], q_state(state, U2)['up'], answer.get('counted_at_cut')), (3500000, 3500000, 1502000))
+state, pf, firewall, answer, events, logged = tail_over(given=LAST, then=[qv, QN])
+check('a quota the read found new and only started: not given them - what came before it is not its own',
+      (q_state(state, U1)['up'], q_state(state, U3)['up'], q_state(state, U3)['down']), (3500000, 0, 0))
+MORE = [pair(50123, 2 * MB, 10000, 61, ['0001', '0002']), pair(50123, 2400000, 10000, 62, ['0001', '0002'])]
+state, pf, firewall, answer, events, logged = tail_over(reads=MORE, project=False, settings_={})
+check('without os-xgs-npu: no hardware step, pf\'s states read again all the same - what passed since the read '
+      'counted, then killed', (look(events), q_state(state, U1)['up'], answer.get('counted_at_cut'), cut_lines(logged)),
+      (['states', 'states', 'kill', 'kill'], 2400000, 400000, [CUT2 + '; 400 KB more counted before their states went']))
+state, pf, firewall, answer, events, logged = tail_over(reads=MORE, settings_=dict(LISTED, count_to_pf=False))
+check('"Count hardware traffic in pf" off: dropped, not taken out, and what pf gained counted before the kills',
+      (look(events), q_state(state, U1)['up'], answer.get('counted_at_cut')),
+      (['states', 'drop_addresses', 'states', 'kill', 'kill'], 2400000, 400000))
+state, pf, firewall, answer, events, logged = tail_over(reads=MORE[:1] + [MORE[0]])
+check('nothing gained since the read: nothing more counted, the cut\'s line as it was',
+      (q_state(state, U1)['up'], answer.get('counted_at_cut'), cut_lines(logged)),
+      (2 * MB, 0, [CUT2 + ', 1 dropped in hardware first, 1' + TAKEN]))
+state, pf, firewall, answer, events, logged = tail_over(given=LAST)
+account.tick(state, conf(qv, enabled=False, **LISTED), OURS, pf, firewall, t0 + 120)
+pf.reads = [pair(50300, 100, 0, 5, ['0201', '0202']), pair(50300, 900000, 0, 6, ['0201', '0202'])]
+answer = account.tick(state, conf(qv, **LISTED), OURS, pf, firewall, t0 + 180)
+check('on again, the first read cutting the host it finds over: it only starts the quota, so the cut gives it '
+      'nothing either', (q_state(state, U1)['up'], answer.get('counted_at_cut'), sorted(pf.killed)[-2:]),
+      (3500000, 0, ['0201/44128282', '0202/44128282']))
+pf = FakePf(pair(50123, 0, 0, 1, ['0001', '0002']), table=set(), events=EVENTS.events)
+state = {}
+account.tick(state, conf(qv), OURS, pf, FakeFw(), t0)
+pf.text = pair(50123, 2 * MB, 0, 61, ['0001', '0002'])
+real = pf.states
+looks = []
+
+
+def second_fails():
+    looks.append(1)
+    if len(looks) == 2:
+        pf.errors.append('pfctl -vvs state: cannot read')
+        return None
+    return real()
+
+
+pf.states = second_fails
+answer = account.tick(state, conf(qv), OURS, pf, FakeFw(), t0 + 60)
+check('the cut\'s look at the states failing: nothing killed, nothing more counted, the error said once',
+      (answer['cut'], 'counted_at_cut' in answer, q_state(state, U1)['up'], answer['status'], len(looks),
+       state['error']['message']), (0, False, 2 * MB, 'failed', 2, 'pfctl -vvs state: cannot read'))
+check('the take-out with no hwdrop.py, and with one older than release_addresses: None',
+      (enforce.take_out_in_hardware(['192.0.2.10'], NO_HWDROP), enforce.take_out_in_hardware(['192.0.2.10'], OLDER)),
+      (None, None))
 # the hand-back: what the coprocessor dropped for an address the table loses, handed back to the host
 QB = quota(U2, '192.0.2.11', volume=MB, description='Lab')
 
@@ -1013,16 +1152,16 @@ pf.text = pair(50300, 2 * MB, 0, 5, ['0201', '0202'])
 answer, events, logged, took = later(state, pf, firewall, 3, t0 + 80)
 check('an address kept for the hand-back, back in the table before it: dropped and cut again, not handed back, '
       'no longer kept', (pf.table, kinds(events), 'released' in answer, 'release' in state),
-      ({'192.0.2.10'}, ['drop_addresses', 'kill', 'kill'], False, False))
+      ({'192.0.2.10'}, ['drop_addresses', 'release_addresses', 'kill', 'kill'], False, False))
 # a MAC's address changed while it is blocked: the new one dropped and cut, the old one handed back, in that order
 state, pf, firewall = blocked(quotas=[quota(U1, '02:00:00:aa:bb:cc', volume=MB)],
                               table={'02:00:00:aa:bb:cc': ['192.0.2.10', '2001:db8:1::10']})
 firewall.table['02:00:00:aa:bb:cc'] = ['192.0.2.10', '2001:db8:1::77']
 answer, events, logged, took = later(state, pf, firewall, 1, t0 + 120, quotas=[quota(U1, '02:00:00:aa:bb:cc', volume=MB)])
-check('a MAC\'s IPv6 address changed while it is blocked: the new one dropped first, the old one handed back after',
-      (sorted(pf.table), events, answer.get('released')),
-      (['192.0.2.10', '2001:db8:1::77'], [('drop_addresses', ['2001:db8:1::77']), ('release_addresses', ['2001:db8:1::10'])],
-       1))
+check('a MAC\'s IPv6 address changed while it is blocked: the new one dropped first and taken out for its counts, '
+      'the old one handed back after', (sorted(pf.table), events, answer.get('released')),
+      (['192.0.2.10', '2001:db8:1::77'], [('drop_addresses', ['2001:db8:1::77']), ('release_addresses', ['2001:db8:1::77']),
+                                          ('release_addresses', ['2001:db8:1::10'])], 1))
 check('release_in_hardware with no hwdrop.py, and with one older than release_addresses: None',
       (enforce.release_in_hardware(['192.0.2.10'], NO_HWDROP), enforce.release_in_hardware(['192.0.2.10'], OLDER)),
       (None, None))

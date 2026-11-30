@@ -25,10 +25,13 @@ Each read:
      changing a quota's cycle or its start day starts its count again, as a new cycle;
   6. the addresses of every host over a quota put in the table, the others taken out (enforce.py), and
      the connections such a host has open cut by this read, at once (settled point 6): on the coprocessor
-     first where os-xgs-npu is installed, then their pf states - with os-xgs-npu or without it, but not
-     where the owner took quota_over out of XGS: Settings' cut list (cut_here()); and where os-xgs-npu is
-     installed, what the coprocessor dropped for an address the table has lost handed back to the host -
-     a cycle started again, a Reset, a quota changed or removed, the plugin off (hand_back()).
+     first where os-xgs-npu is installed, and taken out of hardware there with their pf states still
+     standing where its "Count hardware traffic in pf" is on, which gives those states the coprocessor's
+     last counts; then pf's states read again, what the connections gained since step 2 counted
+     (last_counts()), and their states killed - with os-xgs-npu or without it, but not where the owner
+     took quota_over out of XGS: Settings' cut list (cut_here()); and where os-xgs-npu is installed, what
+     the coprocessor dropped for an address the table has lost handed back to the host - a cycle started
+     again, a Reset, a quota changed or removed, the plugin off (hand_back()).
 
 And an alert for os-netreport, where it is installed and Settings' Alerts are on: one when a quota reaches
 Settings' "Near the limit" share (80 % by default) and one when it goes over, once a cycle each - a JSON
@@ -473,15 +476,60 @@ def hand_back(state, answer, fw, left, held, leaving=False):
             % (released, len(addresses)))
 
 
-def cut_said(cut, hosts, dropped):
-    """The system log's line for a cut: how many connections of how many addresses, and how many the
-    coprocessor dropped first where os-xgs-npu's hwdrop was asked (dropped None: it was not)."""
+def cut_said(cut, hosts, dropped, taken=None, counted=0):
+    """The system log's line for a cut: how many connections of how many addresses, how many the
+    coprocessor dropped first where os-xgs-npu's hwdrop was asked (dropped None: it was not), how many
+    were taken out of hardware with their last counts (taken None: not asked), and the bytes the cut's
+    look at pf counted beyond the read's (last_counts())."""
     line = '%d open connection(s) of %d host address(es) over their quota cut' % (cut, hosts)
     if dropped == enforce.UNKNOWN:
-        return line + ', how many were dropped in hardware first is not known'
-    if dropped is not None:
-        return line + ', %d dropped in hardware first' % dropped
+        line += ', how many were dropped in hardware first is not known'
+    elif dropped is not None:
+        line += ', %d dropped in hardware first' % dropped
+    if taken == enforce.UNKNOWN:
+        line += ', how many were taken out of hardware with their last counts is not known'
+    elif taken is not None:
+        line += ', %d taken out of hardware with their last counts' % taken
+    if counted:
+        line += '; %s more counted before their states went' % size(counted)
     return line
+
+
+def last_counts(state, conf, on, wanted, text, cut, now, at):
+    """What the connections being cut gained since this read looked at pf's states (step 2), counted
+    before their states are killed: `text` is pf's states read again for the cut at `at`, after the
+    hardware steps; `now` is the read's time. A killed state takes what it holds with it, and until
+    2026-11-30 that was lost: the bytes of the seconds between the two looks and, for a connection in
+    hardware, what the coprocessor had counted that pf did not have yet at the read - os-xgs-npu's
+    drivers give pf the counts at their visits, every 5 s on the XGS 3300, and at a take-out
+    (enforce.take_out_in_hardware()). Measured on the second XGS 3300 on 2026-11-29: a stream cut at
+    1 MB/s counted 15.1 % short of the wire.
+
+    Read as the read reads (moved()): a connection the read held counts what it gained since, one begun
+    since counts whole; only the connections with an end among the addresses cut, each for every quota
+    whose host is one of its ends - the quotas the read counted, not one it found new and only started.
+    The snapshot the next read compares with is made to hold their last counts, so a state the kill
+    misses is not counted again. A quota this takes past its limit is blocked by the next read, as one a
+    read finds over. Returns the bytes counted, each connection once whatever the quotas it counts for."""
+    conns, _ = states.parse(text, set(cut))
+    before = state.get('conns') or {}
+    counted = set()
+    for q in on:
+        qs = state['quotas'].get(q['uuid'])
+        if not isinstance(qs, dict) or qs.get('since') is None or qs['since'] >= now:
+            continue
+        counted |= wanted[q['uuid']]
+        each = {} if q.get('kind') == 'group' else None
+        up, down = moved(wanted[q['uuid']], conns, before, now, at, each)
+        if up or down:
+            qs['up'] += up
+            qs['down'] += down
+            minute(qs, up + down, conf['minute_bytes'], now, each)
+    up, down = moved(counted, conns, before, now, at)
+    kept = dict(before)
+    kept.update(snapshot(conns, before))
+    state['conns'] = kept
+    return up + down
 
 
 def tick(state, conf, alias, pf, fw, now):
@@ -631,14 +679,29 @@ def tick(state, conf, alias, pf, fw, now):
         to_cut = sorted(cut_here(set(added) | (over if resumed else set()), conf, alias, fw.project))
         if to_cut:
             # on the coprocessor first where os-xgs-npu is installed - at once and both ways, with "Cut in
-            # hardware" on - then every pf state with an end among them; how many it dropped, 'unknown'
-            # when its step was left at its deadline or failed, is in the answer as 'dropped'
+            # hardware" on; how many it dropped, 'unknown' when its step was left at its deadline or
+            # failed, is in the answer as 'dropped'
             dropped = enforce.drop_in_hardware(to_cut, fw.hwdrop, log) if fw.project else None
-            answer['cut'] = enforce.cut(pf, to_cut)
+            # then, where os-xgs-npu gives pf the coprocessor's counts, taken out of hardware while their
+            # pf states stand, which gives those states what the coprocessor counted that pf did not have
+            # yet: how many, as 'taken'
+            taken = None
+            if fw.project and conf.get('count_to_pf') is not False:
+                taken = enforce.take_out_in_hardware(to_cut, fw.hwdrop, log)
+            # then pf's states read again: what the connections gained since step 2 counted, as
+            # 'counted_at_cut' - and every state with an end among them killed
+            text = pf.states()
+            counted = 0
+            if text is not None and conns is not None:
+                counted = last_counts(state, conf, on, wanted, text, to_cut, now, now + time.monotonic() - started)
+                answer['counted_at_cut'] = counted
+            answer['cut'] = enforce.cut(pf, to_cut, text) if text is not None else 0
             if dropped is not None:
                 answer['dropped'] = dropped
-            if answer['cut'] or dropped:
-                log(cut_said(answer['cut'], len(to_cut), dropped))
+            if taken is not None:
+                answer['taken'] = taken
+            if answer['cut'] or dropped or taken or counted:
+                log(cut_said(answer['cut'], len(to_cut), dropped, taken, counted))
         # what the table has lost - a cycle started again, a Reset, a quota changed or removed - handed back
         # from hardware, its sender's frames decided by pf again
         hand_back(state, answer, fw, removed, over)

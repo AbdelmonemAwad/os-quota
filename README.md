@@ -102,27 +102,34 @@ Time and volume quotas per host, and per user and group with os-useridentity, fr
   neighbour rules come first;
 - **the cut** - a block stops new connections only, so the read that blocks a host cuts the connections it
   already has open, there and then: on the coprocessor first where os-xgs-npu is installed - its `hwdrop`
-  drops them there, both ways, with XGS: Settings' "Cut in hardware" on, and is given 5 s before the rest
-  goes on without it - then every pf state of the host, killed by its id, as OPNsense's own Sessions page
-  does. Where os-xgs-npu is installed, `quota_over` is also put in XGS: Settings' "Cut open connections
-  when listed", whose next minute finds nothing of the host's left to cut. It is put there once, and the
-  plugin keeps a record of it: one the owner takes out stays out, the plugin then cuts nothing either -
-  his choice - and the page says the host keeps what it has open. While `quota_over` is not in the list
-  yet (os-xgs-npu installed since the last Apply), the plugin cuts all the same, and the page says so. The
-  first read after a pause - the plugin on again, a CARP backup become master - cuts every blocked host's
-  connections: what it opened while nothing blocked it, or what pfsync brought from the other firewall, is
-  open still;
-- **the hand-back** - a connection the coprocessor dropped stays dropped there while its sender goes on
-  sending it, whatever the table says after, so where os-xgs-npu is installed the read that takes a host's
-  address out of `quota_over` (a new cycle, a Reset, its quota changed or removed, the plugin turned off)
-  hands its connections back to the host through os-xgs-npu's `hwdrop` (`release_addresses`), as
-  os-blocklists does for the addresses a list lost, and pf decides their frames again: a sender that kept
-  sending all along gets through again. The step has the same 5 s; one left at its deadline or failed is
-  tried again at the next read, unless the host is back in the table by then. At the plugin's removal no
-  read follows: everything the table holds and everything kept is handed back there and then, in one step,
-  and if that step is late or fails the system log names the addresses and says that their connections
-  stay dropped on the coprocessor until their senders stop - XGS: Offloaded Flows' Return to host frees
-  them. An os-xgs-npu older than `release_addresses` (2026-11-17) hands nothing back;
+  drops them there, both ways, with XGS: Settings' "Cut in hardware" on, and with its "Count hardware
+  traffic in pf" on takes them out of hardware while their pf states stand (`release_addresses`), which
+  gives those states what the coprocessor counted for them that pf did not have yet; each step is given 5 s
+  before the rest goes on without it - then pf's states are read again, what the host's connections gained
+  since the read is counted (below), and every pf state of the host is killed by its id, as OPNsense's own
+  Sessions page does. A connection taken out is the host's for the moment before its state is killed; after
+  that, a sender that goes on sending reaches the host, whose pf blocks it, where a connection left dropped
+  on the coprocessor kept its frames there. Where os-xgs-npu is installed, `quota_over` is also put in XGS:
+  Settings' "Cut open connections when listed", whose next minute finds nothing of the host's left to cut.
+  It is put there once, and the plugin keeps a record of it: one the owner takes out stays out, the plugin
+  then cuts nothing either - his choice - and the page says the host keeps what it has open. While
+  `quota_over` is not in the list yet (os-xgs-npu installed since the last Apply), the plugin cuts all the
+  same, and the page says so. The first read after a pause - the plugin on again, a CARP backup become
+  master - cuts every blocked host's connections: what it opened while nothing blocked it, or what pfsync
+  brought from the other firewall, is open still;
+- **the hand-back** - a connection the coprocessor dropped and the cut did not take out - one os-xgs-npu's
+  `lists_cut.py` dropped, or one dropped here with "Count hardware traffic in pf" off or a take-out late or
+  failed - stays dropped there while its sender goes on sending it, whatever the table says after, so where
+  os-xgs-npu is installed the read that takes a host's address out of `quota_over` (a new cycle, a Reset,
+  its quota changed or removed, the plugin turned off) hands its connections back to the host through
+  os-xgs-npu's `hwdrop` (`release_addresses`), as os-blocklists does for the addresses a list lost, and pf
+  decides their frames again: a sender that kept sending all along gets through again. The step has the
+  same 5 s; one left at its deadline or failed is tried again at the next read, unless the host is back in
+  the table by then. At the plugin's removal no read follows: everything the table holds and everything
+  kept is handed back there and then, in one step, and if that step is late or fails the system log names
+  the addresses and says that their connections stay dropped on the coprocessor until their senders stop -
+  XGS: Offloaded Flows' Return to host frees them. An os-xgs-npu older than `release_addresses`
+  (2026-11-17) hands nothing back;
 - **a new cycle** - the count starts again from nothing and the host passes again; **Reset** on a
   quota's row does the same by hand, now. A boot in the middle of a cycle loses no count: the counts are
   kept in `/var/db/os-quota`, and a read at the end of the boot fills the table again;
@@ -166,6 +173,17 @@ plugin existed:
   20 s for ICMP, 30 s for a one-way UDP stream, 60 s for UDP both ways, 90 s for a closed TCP connection -
   so a minute's read sees most connections' ends; a state that goes sooner than a minute can end between
   two reads, and what it carried after the last read is lost;
+- **what the cut counts** - a killed state takes its count with it, so the read that cuts a host looks at
+  pf's states once more, after the hardware steps, and counts what the host's connections gained since
+  the read before their states go: the seconds between the two looks and, for a connection in hardware,
+  what the coprocessor had counted that pf did not have yet - os-xgs-npu's drivers give pf those counts at
+  their visits, every 5 s on the XGS 3300, and at a take-out, which the cut makes for it (above). Until
+  2026-11-30 the cut lost them, and the page showed less than the host had used, though the block was
+  decided as it is now: on the second XGS 3300 on 2026-11-29, a stream at 1 MB/s past a user's quota and
+  one past a group's were counted 15.1 % short of the wire (26,067,672 of 30,712,200 bytes, and
+  26,088,320 of 30,715,580), the count 3,884,720 bytes - about 4 s of the stream - behind it at the read
+  that blocked them. Another quota on the same host that what the cut counts takes past its limit is
+  blocked by the next read;
 - **the cost** - one `pfctl -vvs state` a minute: 0.01 s for 10,554 lines under 1,024 streams in the lab.
   Only the watched hosts' states are read past their first line, so a firewall of 100,000 states with a
   few hosts watched is read in a fraction of the time;
@@ -219,11 +237,14 @@ empty, and an owner's own value stays his.
 - **a quota for each member of a group** - a group's quota is shared by its members; a row for each user
   gives each one his own.
 - **IPv6 in hardware** - counted as IPv4 is by the code; phase 0's lab had no IPv6 to measure it with.
+- **what the cut counts, on an appliance** - the count of a connection's last seconds before its state is
+  killed (above) is checked through the stand-ins only: the lab that measured what the cut lost has not
+  run with it yet.
 - **the page in a browser** - not opened yet, in either theme or language.
 
 ## What is tested
 
-On 2026-11-20, from this branch, away from an appliance - the checks, run under Python 3.14 and PHP 8.5:
+On 2026-11-30, from this branch, away from an appliance - the checks, run under Python 3.14 and PHP 8.5:
 
 - **pf's states** - `tools/test-states.py`, 33 checks, on `tools/fixtures/states-26.7.txt`, laid out as
   phase 0's capture on the second XGS 3300 with every address a documentation one: each first line's
@@ -232,7 +253,7 @@ On 2026-11-20, from this branch, away from an appliance - the checks, run under 
   states, bytes up from the end that made it, the ids with a gateway or route-to beside them, only the
   watched hosts' states read past their first line, the same answer with and without the quick look
   through, what a cut kills, and 100,000 states read;
-- **the count, the cycles and the block** - `tools/test-account.py`, 178 checks with a stand-in pfctl and
+- **the count, the cycles and the block** - `tools/test-account.py`, 195 checks with a stand-in pfctl and
   firewall: the settings from a `config.xml` - the minute threshold left empty among them - the hosts
   taken and refused, the cycles in UTC and around the clock changes of Europe/Berlin, America/New_York,
   America/Santiago (which changes at midnight) and America/Havana (whose 00:00 comes twice), what a
@@ -246,7 +267,13 @@ On 2026-11-20, from this branch, away from an appliance - the checks, run under 
   the list; the cut in hardware first through a stand-in of os-xgs-npu's `hwdrop.py` - called once, before
   the first pf state is killed, with the host's addresses alone, its count in the answer and the log, and
   the pf cut going on without it when it is missing, does not load, raises, pages past its deadline or is
-  stuck in the driver; the hand-back of an address the table loses - a Reset, a new cycle, a quota removed
+  stuck in the driver; the take-out after it, for the last counts, with "Count hardware traffic in pf" on
+  and not with it off; what the cut counts - what the take-out gave pf's states, a connection opened
+  between the read and the cut, two quotas on the host each given it and the connection said once, a
+  quota the read only started not given it - one new, one on again after a pause - the same without
+  os-xgs-npu and with "Count hardware traffic in pf" off, nothing more when nothing moved, a state the
+  kill missed not counted twice, the cut's look at pf failing; the hand-back of an address the table
+  loses - a Reset, a new cycle, a quota removed
   or given another host, a MAC's address changed, the plugin off, `--flush` - and not of one it keeps, the
   read going on when `hwdrop.py` is missing, older than `release_addresses`, raising or late, and what it
   could not hand back tried at the next read, and at the removal (`--leave`) all of it in one step,
