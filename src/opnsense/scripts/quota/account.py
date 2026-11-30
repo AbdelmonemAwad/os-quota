@@ -31,12 +31,12 @@ Each read:
      (last_counts()), and their states killed - with os-xgs-npu or without it, but not where the owner
      took quota_over out of XGS: Settings' cut list (cut_here()); and where os-xgs-npu is installed, what
      the coprocessor dropped for an address the table has lost handed back to the host - a cycle started
-     again, a Reset, a quota changed or removed, the plugin off (hand_back()).
-
-And an alert for os-netreport, where it is installed and Settings' Alerts are on: one when a quota reaches
-Settings' "Near the limit" share (80 % by default) and one when it goes over, once a cycle each - a JSON
-file in /var/db/os-quota/alerts/, which os-netreport's alert layer sends by mail, a webhook or ntfy and
-removes, as it does os-xgs-npu's (leave_alert()).
+     again, a Reset, a quota changed or removed, the plugin off (hand_back());
+  7. an alert for os-netreport, where it is installed and Settings' Alerts are on: one when a quota reaches
+     Settings' "Near the limit" share (80 % by default) and one when it goes over, once a cycle each,
+     written after step 6, so an over alert gives what the cut counted too - a JSON file in
+     /var/db/os-quota/alerts/, which os-netreport's alert layer sends by mail, a webhook or ntfy and
+     removes, as it does os-xgs-npu's (leave_alert()).
 
 Everything is kept in /var/db/os-quota/state.json after each read - the counts of the cycle, the last
 read's per-connection counts - so a restart or a boot in the middle of a cycle loses no count and counts
@@ -386,12 +386,19 @@ def alerts(state, conf, fw, q, qs, now):
     """Settings' Alerts, where os-netreport is installed to send them: when the quota first reaches the
     near share this cycle, and when it first goes over - the over one alone when one read does both. An
     alert is marked sent once it is in the outbox; one that could not be written is tried at the next
-    read and said as the page's Last error."""
+    read and said as the page's Last error.
+
+    Called after the read's cut (tick()'s step 7), so the figures are those the cut's count gave. A quota
+    that count took past its limit after the read judged it under is blocked by the next read, as
+    last_counts() says: no near alert now, and the next read's over alert goes alone, as when one read
+    does both."""
     if not conf.get('alerts', True) or not getattr(fw, 'netreport', False):
         return 0
     done = qs.setdefault('alerted', [])
     if qs['over']:
         event = 'over' if 'over' not in done else None
+    elif judge(q, qs):
+        event = None
     else:
         event = 'near' if 'near' not in done and share(q, qs) >= conf.get('near', NEAR) else None
     if event is None:
@@ -639,8 +646,6 @@ def tick(state, conf, alias, pf, fw, now):
                 (name(q), ' and '.join(why), len(wanted[q['uuid']])))
         qs['over'] = bool(why)
         qs['why'] = why
-        if conns is not None and not qs['own']:
-            answer['alerts'] = answer.get('alerts', 0) + alerts(state, conf, fw, q, qs, now)
         if why:
             over |= wanted[q['uuid']]
         else:
@@ -710,6 +715,15 @@ def tick(state, conf, alias, pf, fw, now):
             note_error(state, '; '.join(pf.errors[known:]), now)
             answer['status'] = 'failed'
         state['over'] = sorted(over)
+
+    # 7. the alerts, once the cut has counted what its connections gained since step 2 (last_counts()): the
+    # volume an over alert gives is the page's. Until 2026-11-30 they were written in steps 3-5, and an
+    # over alert gave less than the page by what the cut counted: 34,744 to 242,584 bytes in the lab
+    if conns is not None:
+        for q in on:
+            qs = state['quotas'][q['uuid']]
+            if not qs['own']:
+                answer['alerts'] = answer.get('alerts', 0) + alerts(state, conf, fw, q, qs, now)
     answer['over'] = len(over)
     return answer
 

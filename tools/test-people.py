@@ -28,7 +28,9 @@ What is checked:
     so one goes when it comes); Near the limit at 50 %; the file as os-netreport reads os-xgs-npu's, written
     whole; an outbox that cannot be written said as the last error and tried again; old files and more
     than the cap taken away, at every read - with no new alert too; the over alert saying since when it is
-    blocked, an hour later too;
+    blocked, an hour later too; written after the read's cut, the over alert giving what the cut counted
+    too, as the page does, and a quota the cut's count took past its limit given no near alert, its over
+    one going alone at the next read, which blocks it;
   - the page's status: a user's and a group's rows, one gone, Near the limit from Settings, os-useridentity
     and os-netreport there or not.
 
@@ -102,7 +104,8 @@ def conn(host, sport, up, down, age, ident, server='198.51.100.7'):
 
 
 class Pf(enforce.Pf):
-    """pfctl: its states' text, quota_over, and os-useridentity's tables by name (absent: no such table)."""
+    """pfctl: its states' text, quota_over, and os-useridentity's tables by name (absent: no such table);
+    reads: the text each next look at the states finds, in turn - the read's look, then the cut's."""
 
     def __init__(self, text='', tables=None):
         self.text = text
@@ -110,10 +113,13 @@ class Pf(enforce.Pf):
         self.tables = dict(tables or {})
         self.shown = []
         self.killed = []
+        self.reads = []
         super().__init__(run=self.fake)
 
     def fake(self, args):
         if args[:1] == ['-vvs']:
+            if self.reads:
+                self.text = self.reads.pop(0)
             return 0, self.text
         if args[:1] == ['-t'] and args[1] == 'quota_over':
             verb = args[3]
@@ -535,6 +541,43 @@ with tempfile.TemporaryDirectory() as tmp:
     step(2000, 120, conf(qf, alerts=False), fwn)
     check('with no new alert, os-netreport gone or Alerts off: a file left a day goes at the next read, a newer one stays',
           (left_old, files()), (['quota-left-1-near.json', 'quota-left-1-over.json'], ['quota-left-1-over.json']))
+    # written after the cut: what the cut's look at pf counted (last_counts()) is in the over alert, as on the
+    # page - until 2026-11-30 the alert was written before it, and gave less by that much
+    for n in files():
+        os.unlink(os.path.join(outbox, n))
+    st = {}
+    step(0, 0)
+    pf3.reads = [conn('192.0.2.50', 42000, 0, 10 * MB, 960, '0020'),
+                 conn('192.0.2.50', 42000, 0, 10 * MB + 103920, 961, '0020')]
+    answer = account.tick(st, conf(qf), OURS, pf3, fwn, t0 + 60)
+    with open(os.path.join(outbox, over), encoding='utf-8') as handle:
+        record = json.load(handle)
+    page = st['quotas'][U1]['up'] + st['quotas'][U1]['down']
+    check("the over alert written after the cut: its volume the page's, with the 103,920 bytes the cut counted",
+          (files(), answer.get('counted_at_cut'), page, record['facts']['used'], record['facts']['percent']),
+          ([over], 103920, 10 * MB + 103920, 10 * MB + 103920, 101))
+    check('... and its text', record['text'].split(' (')[1].split(')')[0], '10.1 MB of 10.0 MB, 1 of 100 minutes of use')
+    # a quota the cut's count took past its limit after the read judged it under - a user's 10 MB at 79 %,
+    # its address cut for a host's 1 MB quota: blocked by the next read, no near alert now, the over one then
+    for n in files():
+        os.unlink(os.path.join(outbox, n))
+    qh = quota(U2, kind='host', host='192.0.2.50', volume=1 * MB)
+    st = {}
+    step(0, 0, conf(qf, qh))
+    pf3.reads = [conn('192.0.2.50', 42000, 0, 7900000, 960, '0020'),
+                 conn('192.0.2.50', 42000, 0, 10100000, 961, '0020')]
+    answer = account.tick(st, conf(qf, qh), OURS, pf3, fwn, t0 + 60)
+    host_over = 'quota-%s-%d-over.json' % (U2, utc(2026, 11, 20))
+    check("the cut's count taking a user past its limit: the host's over alert alone, the user not over yet, no near "
+          'alert', (files(), answer.get('alerts'), st['quotas'][U1]['over'], st['quotas'][U1]['down'],
+                    st['quotas'][U1]['alerted']), ([host_over], 1, False, 10100000, []))
+    pf3.text = conn('192.0.2.50', 42000, 0, 10100000, 1020, '0020')
+    answer = account.tick(st, conf(qf, qh), OURS, pf3, fwn, t0 + 120)
+    with open(os.path.join(outbox, over), encoding='utf-8') as handle:
+        record = json.load(handle)
+    check("... the next read blocks it, and its over alert goes alone, at the page's figure",
+          (sorted(files()), answer.get('alerts'), st['quotas'][U1]['over'], st['quotas'][U1]['alerted'],
+           record['facts']['used']), (sorted([host_over, over]), 1, True, ['near', 'over'], 10100000))
 
 # --- the page's status
 with tempfile.TemporaryDirectory() as tmp:

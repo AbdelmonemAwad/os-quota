@@ -71,7 +71,8 @@ Time and volume quotas per host, and per user and group with os-useridentity, fr
 - **an alert before the limit** - where os-netreport is installed and Settings' **Alerts** is on (as it is
   by default): one when a quota reaches **Near the limit** (Settings, 80 % by default, of its volume or of
   its minutes, whichever is further) and one when it goes over and is blocked, once a cycle each, and again
-  after a Reset. The plugin leaves each as a JSON file in `/var/db/os-quota/alerts`, in the form
+  after a Reset - written once the read has blocked and cut, so the over one gives the volume the page
+  gives. The plugin leaves each as a JSON file in `/var/db/os-quota/alerts`, in the form
   os-netreport takes from os-xgs-npu; os-netreport's alert layer sends it by mail, a webhook or ntfy, with
   its "Alerts from other XGS plugins" on, and removes it. Without os-netreport nothing is written, and the
   page says so. os-netreport reads these files from the release that adds them to its alert layer - not
@@ -239,10 +240,12 @@ empty, and an owner's own value stays his.
   second XGS 3300's test clients could not reach it on that day.
 - **the alerts by mail and by ntfy** - os-netreport sent them by webhook in the lab, which has no mail
   account or ntfy server.
-- **the over alert's figure** - the alert is written by the read that blocks the host, before the cut
-  counts its connections' last seconds, so the volume it gives can be below what the page shows after the
-  cut, by what the cut counted: 34,744 bytes on the second XGS 3300, and 103,920 and 242,584 bytes on the
-  XGS 136, in the lab on 2026-11-30. The block is not affected.
+- **the over alert's figure on an appliance** - up to 66855b1 the alert was written by the read that
+  blocks the host before the cut counted its connections' last seconds, so the volume it gave was below
+  what the page shows after the cut, by what the cut counted: 34,744 bytes on the second XGS 3300, and
+  103,920 and 242,584 bytes on the XGS 136, in the lab on 2026-11-30. It is now written after the cut,
+  with what the cut counted, and checked so with the stand-ins (What is tested, below) - not yet on an
+  appliance. The block was not affected.
 - **Minute of use above from a real idle phone or laptop** - the lab's idle machines give only its floor.
 - **an alert in the GUI's language** - its subject and text are written in English, as os-xgs-npu's are;
   os-netreport sends them as they are.
@@ -293,7 +296,7 @@ On 2026-11-30, from this branch, away from an appliance - the checks, run under 
   refusing, off, a CARP backup, the reset, the command line and its lock, a read waiting for the lock
   while the removal takes its directory, the table taken out of pf by an Apply with Quotas off once pf
   lets go of it - 30 seconds at most - the page's status;
-- **users, groups, start days and alerts** - `tools/test-people.py`, 69 checks with a stand-in pfctl and
+- **users, groups, start days and alerts** - `tools/test-people.py`, 73 checks with a stand-in pfctl and
   os-useridentity's `uid_` tables: a quota's kind and the row of os-useridentity it names - gone, of the
   wrong kind, off there, its alias not a table - and a `config.xml` of the first part read as before; a
   week from each weekday, a month from the 15th and from the 31st, February in a leap year, December into
@@ -307,7 +310,9 @@ On 2026-11-30, from this branch, away from an appliance - the checks, run under 
   cycle, the over one alone when one read does both, again after a Reset and in the next cycle, none with
   Alerts off or without os-netreport, the file in os-netreport's form and written whole, an outbox that
   cannot be written said and tried again, old files and more than 100 taken away at every read, with no
-  new alert too, the over alert saying since when it is blocked - and the page's
+  new alert too, the over alert saying since when it is blocked, and written after the cut with the
+  volume the page gives - what the cut's second look at pf counted in it - and a quota that count took
+  past its limit given no near alert, its over one going alone at the next read - and the page's
   status of users and groups;
 - **the firewall hook** - `tools/test-firewall-hook.py`, 52 checks, os-xgs-npu's harness: the rules
   through each OPNsense's own method names (26.7, 26.7.3 to 26.7.8, 27.1), nothing but blocks, and what
