@@ -27,7 +27,7 @@ it holds (account.cut_here()):
     seconds of the stream: the drivers give pf the counts at their visits, every 5 s on the XGS 3300, and
     at a take-out. A killed state takes what it holds with it, and the driver has nobody to give the rest
     to: until 2026-11-30 the cut lost it. In the lab of 2026-11-29 on the second XGS 3300, a stream cut at
-    1 MB/s was counted 15.1 % short of the wire (4,644,528 bytes of 30,712,200);
+    1 MB/s was counted 17.0 % short of what crossed the firewall (5,329,520 bytes of 31,397,192);
   - then every pf state with an end among them, killed by its id as OPNsense's own Sessions page kills one
     (pfctl -k id -k id/creator). The states are read again after the table has the address and after the
     hardware steps, so one opened in between is not missed, and the read counts what they gained since it

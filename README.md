@@ -26,8 +26,9 @@ Time and volume quotas per host, and per user and group with os-useridentity, fr
 > day the owner chooses, counted from pf's states once a minute; the host - or every address of the user or
 > the group - blocked at the limit until its cycle starts again, and an alert through os-netreport near the
 > limit and over it. Off by default. The first part, a host's quota, ran in the lab on the second XGS 3300,
-> the XGS 136 and a plain OPNsense on 2026-11-20; the second - users and groups, start days, alerts - has
-> not run on an appliance yet: what was run is under [What is tested](#what-is-tested).
+> the XGS 136 and a plain OPNsense on 2026-11-20; the second - users and groups, start days, alerts - ran
+> on the second XGS 3300 and the XGS 136 on 2026-11-22, 2026-11-29 and 2026-11-30, not yet on a plain
+> OPNsense: what was run is under [What is tested](#what-is-tested).
 
 <p align="center"><b>Contents:</b> <a href="#what-it-does">What it does</a> &middot; <a href="#how-a-host-is-counted">How a host is counted</a> &middot; <a href="#what-it-does-not-do">What it does not do</a> &middot; <a href="#not-yet-and-why">Not yet, and why</a> &middot; <a href="#what-is-tested">What is tested</a> &middot; <a href="#installation">Installation</a> &middot; <a href="#updates">Updates</a> &middot; <a href="#where-it-fits">Where it fits</a> &middot; <a href="#licence">Licence</a></p>
 
@@ -180,10 +181,10 @@ plugin existed:
   their visits, every 5 s on the XGS 3300, and at a take-out, which the cut makes for it (above). Until
   2026-11-30 the cut lost them, and the page showed less than the host had used, though the block was
   decided as it is now: on the second XGS 3300 on 2026-11-29, a stream at 1 MB/s past a user's quota and
-  one past a group's were counted 15.1 % short of the wire (26,067,672 of 30,712,200 bytes, and
-  26,088,320 of 30,715,580), the count 3,884,720 bytes - about 4 s of the stream - behind it at the read
-  that blocked them. Another quota on the same host that what the cut counts takes past its limit is
-  blocked by the next read;
+  one past a group's were counted 17.0 % short of what crossed the firewall (26,067,672 of 31,397,192
+  bytes, and 26,088,320 of 31,418,204). On 2026-11-30, with the cut counting them, the same streams were
+  0.12 % and 0.18 % short at most (below, under What is tested). Another quota on the same host that what
+  the cut counts takes past its limit is blocked by the next read;
 - **the cost** - one `pfctl -vvs state` a minute: 0.01 s for 10,554 lines under 1,024 streams in the lab.
   Only the watched hosts' states are read past their first line, so a firewall of 100,000 states with a
   few hosts watched is read in a fraction of the time;
@@ -226,21 +227,29 @@ empty, and an owner's own value stays his.
 
 ## Not yet, and why
 
-- **the lab for the second part** - a user's and a group's quota through os-useridentity's tables on
-  the second XGS 3300, the XGS 136 and a plain OPNsense, an address passing to another user - a logon at a
-  blocked PC to a domain controller beyond the firewall, and at the captive portal - a weekly and a
-  monthly cycle from a chosen start day, and the alerts sent through os-netreport: not run yet. Of the
-  first part's lab, a daily cycle across midnight on the two appliances is still to run, and Minute of
-  use above from a real idle phone or laptop - the lab's idle machines give only its floor.
+- **the second part on a plain OPNsense** - its install, its removal and its points have run on the two
+  appliances only (What is tested, below): the lab's plain OPNsense machine was not started for them.
+- **a group's members from a real directory** - the labs gave os-useridentity its groups through a
+  stand-in of the directory's answer: the test domain's directory did not answer on the days of the lab.
+- **on the XGS 136, a user's or a group's quota in hardware, and the logon through a captive portal** - its
+  lab has no client on a port of its own other than the one that controls it, and no portal zone: both
+  ran on the second XGS 3300 only. Nor has the cut's count of a connection's last seconds (above) run
+  there yet: the box gave no answer on the lab's way to it that day.
+- **a cycle across midnight on the second XGS 3300** - it ran on the XGS 136 only, for both parts: the
+  second XGS 3300's test clients could not reach it on that day.
+- **the alerts by mail and by ntfy** - os-netreport sent them by webhook in the lab, which has no mail
+  account or ntfy server.
+- **the over alert's figure** - the alert is written by the read that blocks the host, before the cut
+  counts its connections' last seconds, so the volume it gives can be below what the page shows after the
+  cut, by what the cut counted: 34,744 bytes in the lab on 2026-11-30. The block is not affected.
+- **Minute of use above from a real idle phone or laptop** - the lab's idle machines give only its floor.
 - **an alert in the GUI's language** - its subject and text are written in English, as os-xgs-npu's are;
   os-netreport sends them as they are.
 - **a quota for each member of a group** - a group's quota is shared by its members; a row for each user
   gives each one his own.
 - **IPv6 in hardware** - counted as IPv4 is by the code; phase 0's lab had no IPv6 to measure it with.
-- **what the cut counts, on an appliance** - the count of a connection's last seconds before its state is
-  killed (above) is checked through the stand-ins only: the lab that measured what the cut lost has not
-  run with it yet.
-- **the page in a browser** - not opened yet, in either theme or language.
+- **the page in a browser** - not opened yet, in either theme or language: its data was read through
+  `configctl quota status`, the page API's own backend.
 
 ## What is tested
 
@@ -337,13 +346,95 @@ On 2026-11-30, from this branch, away from an appliance - the checks, run under 
   again before the state goes, and every configd action the scripts and the page's API ask for in the
   plugin's actions file;
 - **the self-update** - `tools/test-self-update.py`, 45 checks, as os-blocklists has it;
-- **the strings** - `tools/check-strings.py`: each of the 117 strings the GUI shows is in `source.json`;
-  90 have their Arabic in opnsense-arabic already, the other 27 - the second part's - wait for it there;
+- **the strings** - `tools/check-strings.py`: each of the 120 strings the GUI shows is in `source.json`;
+  91 have their Arabic in opnsense-arabic already, the other 29 - the second part's - wait for it there;
 - **the rest** - every installed file removed by the uninstaller (`tools/check-uninstall.sh`), `php -l`,
   `py_compile` and pyflakes, `sh -n`, XML and JSON, nothing private, no Arabic in the code, the copyright
   line; and, by hand, the page kit (kit).
 
-Not tested: the second part on an appliance, and what Not yet, and why lists (above).
+In the lab, on OPNsense 26.7.9_1 with os-xgs-npu installed, each install the owner's way - the tree piped
+from `git archive` to the box, then `install/install.sh` - after the release found there was removed with
+its own `uninstall.sh`, nothing of it left. The settings were saved through the plugin's model and applied
+in the page's order; os-useridentity was given its logons by a stand-in domain controller's events and its
+groups by a stand-in of the directory's answer; the clients were jails on the LAN bridge or a bench machine
+behind a port. Every box was put back as it was found after each run.
+
+The first part, a host's quota, on 2026-11-20, on the second XGS 3300, the XGS 136 and a plain OPNsense:
+the install, an install over itself and the removal; the rules as pf loaded them, all blocks; what a host
+over its quota keeps (DNS and the web GUI) and loses, with and without the owner's own rules; a known
+volume counted in hardware, through the host and through outbound NAT, and on the plain OPNsense over IPv6
+too; the overshoot of a 500 MB quota at line rate (under What it does not do, above); a host's connections
+cut by the read that blocks it, after a reboot and after Quotas off and on - on the two appliances also
+after a Reset and with quota_over in or out of XGS: Settings' cut list; a time quota; a cycle's start by Reset; a filter reload and an alias
+refresh; the cost of a read. On the second XGS 3300 also a port forward and a MAC quota, on the XGS 136
+and the second XGS 3300 the hand-back from hardware, and on the plain OPNsense a MAC quota, the owner's own
+alias of that name, a clock a day ahead and back, and a daily cycle across midnight with its clock set.
+
+The second part, on 2026-11-22, the second XGS 3300 (from 0332bf0, then ae1f6ef) and the XGS 136 (from
+f91f7e6, then 0332bf0), the same points on both:
+
+- **a host's quota** - over at the read, its open connections cut, DNS and the GUI kept, the other client
+  untouched; a Reset; Near the limit at 89 % with its alert file; a time quota with a 100 KB threshold; a
+  count against a known transfer - 34,013,184 bytes received counted as 35,308,772 up on the second XGS
+  3300, 34,008,008 as 35,302,400 on the XGS 136, headers included;
+- **a user's quota** through os-useridentity's table - blocked and cut, the domain controller beyond the
+  firewall still reached from the blocked client and not with hosts' quotas only; an address passing to
+  another user leaving the block at the next read, the new one joining it;
+- **a group's quota** - two members at about 69 KB each counted no minute, one at 300 KB one minute; over,
+  every member blocked and cut, the domain controller reached; the group off in User Identity and on again,
+  its count kept;
+- **cycles** - a changed cycle starting anew; weekly from Monday, Wednesday and Sunday, monthly from the
+  22nd, 23rd and 31st (the 31st giving November's 30th), and daily, each with the dates it should have; a
+  user removed from User Identity or turned off;
+- **Alerts off** - over, and no alert file; the boot's hook filling the table again; a real reboot in the
+  middle of a cycle with a user over on the second XGS 3300, its count and its block back after the boot;
+  an install over a running one keeping settings and counts on the XGS 136;
+- **the removal** with a host blocked - rc 0, no package changed, no file, table, rule or alias left,
+  quota_over off the cut list, the host passing again;
+- two faults found and fixed there: an Apply with Quotas off left the empty table in pf (fixed in
+  ae1f6ef: the Apply then said the table was gone, in 23 s), and the last read froze while no quota had an
+  address (fixed in 0332bf0).
+
+The second part on 2026-11-29, from 23d9055 (the code of ae1f6ef, with os-netreport's quota-alerts
+2afbae3 installed for the alerts):
+
+- **the alerts sent**, by os-netreport's webhook to a receiver on each box, a user's 10 MB quota with Near
+  at 80 %: one POST for the near alert and one for the over one, each a second after its file, and no
+  third; with Alerts off, no file and no POST. On the second XGS 3300, 9,000,000 bytes sent counted
+  9,400,052 (94.0 %), 3,000,000 more 12,534,956 (125.3 %); on the XGS 136, near at 9,526,172 bytes and
+  over at 12,713,328;
+- **the logon through a captive portal**, on the second XGS 3300, a lab zone on a port of its own: a
+  client over a 1 MB user quota in quota_over, the portal's login page on 8000 (200) and 9000 (302), DNS
+  over UDP and TCP and the GUI on 443 answering, SSH, ping and the far end not; rules.debug with the logon
+  mark before the block. With User Identity's portal source off, 8000 and 9000 stay blocked, as designed;
+  the zone removed, no table or rule of it left;
+- **a user's and a group's quota in hardware**, on the second XGS 3300, from the bench machine to a
+  receiver past the firewall, each connection on the coprocessor: 20,896,912 bytes counted against
+  20,896,912 captured for the user and 20,888,132 against 20,888,132 for the group; over, "2 dropped in
+  hardware first", no coprocessor flow of either address left after the cut, the hand-back after a Reset
+  and a new connection in hardware at once. This run found the cut's loss of the last seconds (above);
+- **Quotas off** on the XGS 136 with a host over: the Apply in 22 s, the table gone, the host passing;
+- **a cycle across midnight** on the XGS 136, for both parts: a daily row, a weekly one from Monday and a
+  monthly one from the 30th, all over at 23:36 UTC, all in their new cycle at the 00:00:01 read - 'a new
+  cycle - passes again' - with quota_over empty and both clients passing; a weekly row from Wednesday
+  did not turn;
+- **the removal** on the XGS 136 with a host blocked: rc 0, nothing left, the host passing.
+
+The second part on 2026-11-30, from 66855b1, on the second XGS 3300 only:
+
+- **in hardware** - a stream at 1 MB/s past a user's 30 MB quota and one past a group's, cut by the read:
+  counted 32,578,324 bytes against 32,612,080 to 32,616,652 that crossed the firewall (0.10 to 0.12 %
+  short), and 32,539,856 against 32,590,304 to 32,598,980 (0.15 to 0.18 %), where 2026-11-29 had 17.0 %;
+  the cut's line '2 dropped in hardware first, 2 taken out of hardware with their last counts; 1.8 MB
+  more counted before their states went'; no coprocessor flow left, the senders' frames blocked by the
+  host's pf; the next read counting nothing twice; a Reset handing back nothing, and a new connection in
+  hardware at once;
+- **on pf's path**, a stream kept off the coprocessor: '34.7 KB more counted before their states went',
+  13,994,192 bytes counted against 14,011,244 that crossed (0.12 % short), nothing counted twice at the
+  next read, one alert and one POST - with the over alert's figure below the page's (Not yet, above);
+- the install and the removal: rc 0, no package changed, nothing left.
+
+Not tested: what Not yet, and why lists (above).
 
 ## Installation
 

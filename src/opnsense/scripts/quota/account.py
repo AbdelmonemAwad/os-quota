@@ -503,7 +503,7 @@ def last_counts(state, conf, on, wanted, text, cut, now, at):
     hardware, what the coprocessor had counted that pf did not have yet at the read - os-xgs-npu's
     drivers give pf the counts at their visits, every 5 s on the XGS 3300, and at a take-out
     (enforce.take_out_in_hardware()). Measured on the second XGS 3300 on 2026-11-29: a stream cut at
-    1 MB/s counted 15.1 % short of the wire.
+    1 MB/s counted 17.0 % short of what crossed the firewall.
 
     Read as the read reads (moved()): a connection the read held counts what it gained since, one begun
     since counts whole; only the connections with an end among the addresses cut, each for every quota
