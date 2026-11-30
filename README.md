@@ -240,12 +240,6 @@ empty, and an owner's own value stays his.
   second XGS 3300's test clients could not reach it on that day.
 - **the alerts by mail and by ntfy** - os-netreport sent them by webhook in the lab, which has no mail
   account or ntfy server.
-- **the over alert's figure on an appliance** - up to 66855b1 the alert was written by the read that
-  blocks the host before the cut counted its connections' last seconds, so the volume it gave was below
-  what the page shows after the cut, by what the cut counted: 34,744 bytes on the second XGS 3300, and
-  103,920 and 242,584 bytes on the XGS 136, in the lab on 2026-11-30. It is now written after the cut,
-  with what the cut counted, and checked so with the stand-ins (What is tested, below) - not yet on an
-  appliance. The block was not affected.
 - **Minute of use above from a real idle phone or laptop** - the lab's idle machines give only its floor.
 - **an alert in the GUI's language** - its subject and text are written in English, as os-xgs-npu's are;
   os-netreport sends them as they are.
@@ -437,7 +431,8 @@ The second part on 2026-11-30, from 66855b1, on the second XGS 3300:
   hardware at once;
 - **on pf's path**, a stream kept off the coprocessor: '34.7 KB more counted before their states went',
   13,994,192 bytes counted against 14,011,244 that crossed (0.12 % short), nothing counted twice at the
-  next read, one alert and one POST - with the over alert's figure below the page's (Not yet, above);
+  next read, one alert and one POST - with the over alert's figure 34,744 bytes below the page's, as
+  the alert was written before the cut counted (fixed in 29972e0, below);
 - the install and the removal: rc 0, no package changed, nothing left;
 
 and on the XGS 136, on pf's path only - its test clients' traffic does not cross the coprocessor (Not yet,
@@ -452,8 +447,31 @@ above) - with os-netreport's quota-alerts 2afbae3 for the alerts:
   bytes, then over and cut with '104 KB more counted before their states went', 7,118,796 bytes counted
   since the near read against 7,136,012 on the wire (0.24 % short); one POST for each and no third, none
   with Alerts off - and the over alerts' figures below the page's by what the cut counted, 103,920 and
-  242,584 bytes (Not yet, above);
+  242,584 bytes (fixed in 29972e0, below);
 - the install and the removal: rc 0, no package changed, nothing left.
+
+The second part on 2026-11-30, from 29972e0 - the alerts written after the read's cut - with
+os-netreport's quota-alerts 2afbae3, a webhook receiver standing for its channels:
+
+- **on the second XGS 3300**, a user's 10 MB quota with Near at 80 %: near at 8,880,812 bytes (88.8 %),
+  one POST; over and cut with '51.3 KB more counted before their states went', the page at 18,667,224
+  bytes (186.7 %) and the over alert's figure the same, 18,667,224 bytes, its text '18.7 MB of 10.0 MB';
+  no third POST at the next two reads; with Alerts off, near and over again with no alert file and no
+  POST. The two streams were counted 8,880,812 and 9,786,412 bytes against 8,880,700 and 9,786,352 that
+  crossed the firewall: 172 bytes above together (0.001 %);
+- **on the XGS 136**, on pf's path only: a host's 5 MB quota over and cut with '312 KB more counted
+  before their states went', the page at 25,304,796 bytes (506.1 %) and its over alert's figure the
+  same, 25,304,796 bytes; it was counted against 25,495,316 bytes that crossed the firewall (0.75 %
+  short). A user's 10 MB quota with Near at 80 %: near at 9,526,068 bytes (95.3 %), the alert's figure
+  the same; over and cut with '69.3 KB more counted', the page at 17,077,864 bytes (170.8 %) and the
+  over alert's figure the same, its text '17.1 MB of 10.0 MB', with 7,551,796 bytes counted since the
+  near read against 7,569,116 that crossed (0.23 % short); no third POST at the next two reads; with
+  Alerts off, over and blocked with no alert file and no POST;
+- in each log the alert's line written after the cut's line; the install and the removal: rc 0, no
+  package changed, nothing left.
+
+A quota that the cut's count takes past its limit, given no near alert and its over alert at the next
+read, needs two quotas on one address: it ran with the stand-ins only (above).
 
 Not tested: what Not yet, and why lists (above).
 
