@@ -16,6 +16,10 @@ installed, an alert goes near the limit and over it. Off by default.
 Plugin Changelog
 ================
 
+1.0.1
+
+* Phase 2: quotas for users and groups, start days, alerts
+
 1.0.0
 
 * Initial release
