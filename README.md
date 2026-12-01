@@ -236,8 +236,6 @@ empty, and an owner's own value stays his.
   lab has no client on a port of its own other than the one that controls it, and no portal zone: both
   ran on the second XGS 3300 only. The cut's count of a connection's last seconds (above) ran there on
   pf's path only, for the same reason.
-- **a cycle across midnight on the second XGS 3300** - it ran on the XGS 136 only, for both parts: the
-  second XGS 3300's test clients could not reach it on that day.
 - **the alerts by mail and by ntfy** - os-netreport sent them by webhook in the lab, which has no mail
   account or ntfy server.
 - **Minute of use above from a real idle phone or laptop** - the lab's idle machines give only its floor.
@@ -347,12 +345,13 @@ On 2026-11-30, from this branch, away from an appliance - the checks, run under 
   plugin's actions file;
 - **the self-update** - `tools/test-self-update.py`, 45 checks, as os-blocklists has it;
 - **the strings** - `tools/check-strings.py`: each of the 120 strings the GUI shows is in `source.json`;
-  91 have their Arabic in opnsense-arabic already, the other 29 - the second part's - wait for it there;
+  all 120 have their Arabic in opnsense-arabic's main;
 - **the rest** - every installed file removed by the uninstaller (`tools/check-uninstall.sh`), `php -l`,
   `py_compile` and pyflakes, `sh -n`, XML and JSON, nothing private, no Arabic in the code, the copyright
   line; and, by hand, the page kit (kit).
 
-In the lab, on OPNsense 26.7.9_1 with os-xgs-npu installed, each install the owner's way - the tree piped
+In the lab, on OPNsense 26.7.9_1 - 26.7.10p1 for the run across midnight on the second XGS 3300
+(below) - with os-xgs-npu installed, each install the owner's way - the tree piped
 from `git archive` to the box, then `install/install.sh` - after the release found there was removed with
 its own `uninstall.sh`, nothing of it left. The settings were saved through the plugin's model and applied
 in the page's order; os-useridentity was given its logons by a stand-in domain controller's events and its
@@ -469,6 +468,17 @@ os-netreport's quota-alerts 2afbae3, a webhook receiver standing for its channel
   Alerts off, over and blocked with no alert file and no POST;
 - in each log the alert's line written after the cut's line; the install and the removal: rc 0, no
   package changed, nothing left.
+
+The second part across midnight from 2026-11-30 to 2026-12-01 UTC, from e21175b (the code of 29972e0), on
+the second XGS 3300, then on OPNsense 26.7.10p1, with two addresses of the bench machine as its clients:
+
+- **a cycle across midnight**, for both parts - a daily row on one address, and a weekly one from Tuesday
+  and a monthly one from the 1st on the other, each of 2 MB: all three over at the 23:32:00 read, 5,000,000 bytes sent
+  from each address counted as 5,223,200 and 5,224,344 bytes (261.2 %), and blocked through the 23:59:00
+  read; at the plugin's 00:00:00 read each in its new cycle - from 2026-12-01 00:00, used 0, under - with
+  'a new cycle - passes again' for the three, quota_over empty after it, and both addresses through again
+  at 00:02:13; a weekly row of 100 GB from Wednesday on the first address kept its cycle and its count;
+- the install and the removal: rc 0, no package changed, nothing left.
 
 A quota that the cut's count takes past its limit, given no near alert and its over alert at the next
 read, needs two quotas on one address: it ran with the stand-ins only (above).
