@@ -15,19 +15,31 @@ class Quota extends BaseModel
     /* the longest a cycle can be, in minutes: a time quota longer than its cycle would never be reached */
     const CYCLE_MINUTES = ['day' => 1440, 'week' => 10080, 'month' => 44640];
 
+    /* the field that names what a row is for, by its kind */
+    const KIND_FIELDS = ['host' => 'host', 'user' => 'identity_user', 'group' => 'identity_group'];
+
     /**
-     * Beside each field's own checks, for each quota row: its host one address or one MAC that can be a
-     * device's (library Host), at least one limit - volume or minutes - and minutes no more than its cycle
-     * holds. Each said on the field it is about, so the dialog shows it where it belongs.
+     * Beside each field's own checks, for each quota row: what it is for named - a host one address or
+     * one MAC that can be a device's (library Host), or a user or a group of User Identity (whose own
+     * field checks it is one) - at least one limit - volume or minutes - and minutes no more than its
+     * cycle holds. Each said on the field it is about, so the dialog shows it where it belongs.
      */
     public function performValidation($validateFullModel = false)
     {
         $messages = parent::performValidation($validateFullModel);
         foreach ($this->quotas->quota->iterateItems() as $uuid => $row) {
             $at = 'quotas.quota.' . $uuid . '.';
+            $kind = (string)$row->kind;
+            $kind = isset(self::KIND_FIELDS[$kind]) ? $kind : 'host';
             $host = trim((string)$row->host);
-            if ($host !== '' && Host::parse($host) === null) {
+            if ($kind === 'host' && $host === '') {
+                $messages->appendMessage(new Message(gettext('Give the host: an IPv4 or IPv6 address, or a MAC address.'), $at . 'host'));
+            } elseif ($kind === 'host' && Host::parse($host) === null) {
                 $messages->appendMessage(new Message(gettext('An IPv4 or IPv6 address, or a MAC address.'), $at . 'host'));
+            } elseif ($kind === 'user' && trim((string)$row->identity_user) === '') {
+                $messages->appendMessage(new Message(gettext('Choose a user of User Identity.'), $at . 'identity_user'));
+            } elseif ($kind === 'group' && trim((string)$row->identity_group) === '') {
+                $messages->appendMessage(new Message(gettext('Choose a group of User Identity.'), $at . 'identity_group'));
             }
             $volume = trim((string)$row->volume);
             $minutes = trim((string)$row->minutes);

@@ -2,8 +2,9 @@
  # SPDX-License-Identifier: BSD-2-Clause
  # Copyright (c) 2026 Abdelmonem Awad <eg2@live.com>
  #
- # Firewall: Quotas (XGS: Quotas when os-xgs-npu is installed) - a quota for each host by volume and by
- # minutes of use, counted from pf's states, what each host used this cycle, and the settings.
+ # Firewall: Quotas (XGS: Quotas when os-xgs-npu is installed) - a quota for each host, or for a user or a
+ # group of os-useridentity, by volume and by minutes of use on a cycle from a chosen start day, counted
+ # from pf's states, what each used this cycle, and the settings (Near the limit, the alerts).
  #}
 
 <style>
@@ -30,6 +31,9 @@
     .qt-note { padding: 0 15px 10px; }
     .qt-foot { padding: 0 15px 15px; }
     .qt-quiet > span { display: block; }
+    /* the tab's one line of context; the full help switch at the end of the line */
+    .qt-bar { padding: 10px 15px; }
+    .qt-bar .pull-right > * { margin-inline-start: 6px; }
 </style>
 
 <script>
@@ -79,7 +83,8 @@
             'off': "{{ lang._('off') }}",
             'waiting': "{{ lang._('counted from the next read') }}",
             'own': "{{ lang._('an address of the firewall: never counted') }}",
-            'unreadable': "{{ lang._('the host cannot be read') }}"
+            'unreadable': "{{ lang._('the host cannot be read') }}",
+            'gone': "{{ lang._('not found in User Identity') }}"
         };
         const reasons = {
             'volume': "{{ lang._('volume') }}",
@@ -160,13 +165,53 @@
             $('#qt-unlisted-new').toggle(unlisted && !data.cut_recorded);
             $('#qt-noalias').toggle(on && !alias);
             $('#qt-notours').toggle(on && !!alias && !alias.ours);
+            $('#qt-noidentity').toggle(on && !!data.people && !data.identity);
+            $('#qt-noreport').toggle(on && !!data.alerts && !data.netreport);
         }
+
+        /* the dialog shows the field of what a quota is for, and the start day of its cycle */
+        function dialog_rows() {
+            const kind = $('#quota\\.kind').val() || 'host';
+            const cycle = $('#quota\\.cycle').val() || 'day';
+            $('#row_quota\\.host').toggle(kind === 'host');
+            $('#row_quota\\.identity_user').toggle(kind === 'user');
+            $('#row_quota\\.identity_group').toggle(kind === 'group');
+            $('#row_quota\\.week_day').toggle(cycle === 'week');
+            $('#row_quota\\.month_day').toggle(cycle === 'month');
+        }
+        $('#quota\\.kind').on('change', dialog_rows);
+        $('#quota\\.cycle').on('change', dialog_rows);
+        /* and as the dialog opens with a row's values */
+        $('#DialogQuota').on('shown.bs.modal', dialog_rows);
 
         function refresh() {
             ajaxGet('/api/quota/service/status', {}, function (data) {
                 draw(data);
                 $('#grid-quotas').bootgrid('reload');
             });
+        }
+
+        /* the line beside a grid that says why it is empty, shown only while it is */
+        function empty_line(target, empty, text) {
+            $(target).text(plain(text)).toggle(!!empty);
+        }
+
+        /* the same line decided from the grid's own answer each time it loads - after an add or a delete
+           too - and not shown when a search phrase found nothing, or when the answer is not a list of rows
+           (a call that failed) */
+        function empty_by_grid(target, text) {
+            let phrase = '';
+            return {
+                requestHandler: function (request) {
+                    phrase = request && request.searchPhrase ? String(request.searchPhrase) : '';
+                    return request;
+                },
+                responseHandler: function (response) {
+                    const rows = response && Array.isArray(response.rows) ? response.rows : null;
+                    empty_line(target, !phrase && rows !== null && !rows.length, text);
+                    return response;
+                }
+            };
         }
 
         /* The grid's rows are built by the API controller; the API escapes what it returns, so nothing here
@@ -201,10 +246,21 @@
                     sequence: 300
                 }
             },
-            options: {
+            options: Object.assign(empty_by_grid('#qt-quotas-empty', "{{ lang._('No quota yet: add one with the + button, then Apply.') }}"), {
                 formatters: {
                     host: function (column, row) {
                         const q = use[row.uuid];
+                        const applies = q ? q.applies : 'host';
+                        if (applies === 'user' || applies === 'group') {
+                            const icon = applies === 'user' ? 'fa-user' : 'fa-users';
+                            const label = applies === 'user' ? row.identity_user : row.identity_group;
+                            let out = '<i class="fa fa-fw ' + icon + '"></i> ' + (label || q.host || '-');
+                            if (q.state === 'gone') {
+                                return out;
+                            }
+                            return out + ' <span class="text-muted">' + (q.addresses.length ?
+                                '<span dir="ltr">' + q.addresses.join(', ') + '</span>' : "{{ lang._('no address seen') }}") + '</span>';
+                        }
                         let out = '<span dir="ltr">' + row.host + '</span>';
                         if (q && q.kind === 'mac') {
                             out += ' <span class="text-muted">' + (q.addresses.length ?
@@ -232,7 +288,13 @@
                     },
                     cycle: function (column, row) {
                         const q = use[row.uuid];
-                        return row.cycle + (q && q.end ? ' <span class="text-muted">' + "{{ lang._('until') }}" + ' ' + when(q.end) + '</span>' : '');
+                        let start = '';
+                        if (q && q.cycle === 'week') {
+                            start = ' · ' + row.week_day;
+                        } else if (q && q.cycle === 'month') {
+                            start = ' · ' + "{{ lang._('day') }}" + ' ' + row.month_day;
+                        }
+                        return row.cycle + start + (q && q.end ? ' <span class="text-muted">' + "{{ lang._('until') }}" + ' ' + when(q.end) + '</span>' : '');
                     },
                     state: function (column, row) {
                         const q = use[row.uuid];
@@ -246,12 +308,13 @@
                             return '<span class="text-danger">' + states.over + (why ? ' (' + why + ')' : '') + '</span> ' +
                                 '<span class="text-muted">' + "{{ lang._('since') }}" + ' ' + when(q.over_at) + '</span>';
                         }
-                        const cls = {'near': 'text-warning', 'own': 'text-warning', 'unreadable': 'text-danger'}[q.state] || 'text-muted';
+                        const cls = {'near': 'text-warning', 'own': 'text-warning', 'unreadable': 'text-danger',
+                            'gone': 'text-danger'}[q.state] || 'text-muted';
                         return '<span class="' + cls + '">' + (states[q.state] || q.state) + '</span>' +
                             (q.state === 'near' ? ' <span class="text-muted">' + q.percent + ' %</span>' : '');
                     }
                 }
-            }
+            })
         });
 
         /* the cards, and the grid */
@@ -305,14 +368,17 @@
 <div class="text-muted clearfix qt-quiet" style="padding: 0 0 10px;">
     <button id="refreshAct" class="btn btn-default btn-xs pull-right" type="button" title="{{ lang._('Refresh') }}"><i class="fa fa-fw fa-refresh"></i></button>
     <span id="qt-off" style="display: none;">{{ lang._('Quotas is off: nothing is counted and no host is blocked.') }}</span>
-    <span id="qt-project" style="display: none;">{{ lang._('os-xgs-npu is installed: a connection in hardware is counted through its pf states, and a host that goes over its quota has its open connections cut at the read that blocks it, in hardware first.') }}</span>
-    <span id="qt-project-pf" style="display: none;">{{ lang._('os-xgs-npu is installed: a connection in hardware is counted through its pf states, and a host that goes over its quota has its open connections cut at the read that blocks it.') }}</span>
-    <span id="qt-alone" style="display: none;">{{ lang._('Without os-xgs-npu pf alone carries the traffic: a host that goes over its quota has its open connections cut at once.') }}</span>
+    {# how a host over its quota is cut, with os-xgs-npu or without, is an explanation: shown with full help, the one that holds here #}
+    <span id="qt-project" style="display: none;"><span class="hidden" data-for="help_for_page">{{ lang._('os-xgs-npu is installed: a connection in hardware is counted through its pf states, and a host that goes over its quota has its open connections cut at the read that blocks it, in hardware first.') }}</span></span>
+    <span id="qt-project-pf" style="display: none;"><span class="hidden" data-for="help_for_page">{{ lang._('os-xgs-npu is installed: a connection in hardware is counted through its pf states, and a host that goes over its quota has its open connections cut at the read that blocks it.') }}</span></span>
+    <span id="qt-alone" style="display: none;"><span class="hidden" data-for="help_for_page">{{ lang._('Without os-xgs-npu pf alone carries the traffic: a host that goes over its quota has its open connections cut at once.') }}</span></span>
     <span id="qt-backup" class="text-warning" style="display: none;">{{ lang._('This firewall is a CARP backup: the master counts and blocks, and nothing is counted here.') }}</span>
     <span id="qt-unlisted" class="text-warning" style="display: none;">{{ lang._('quota_over is not in the cut list of XGS: Settings: a host that goes over its quota keeps the connections it has open.') }}</span>
     <span id="qt-unlisted-new" class="text-warning" style="display: none;">{{ lang._('quota_over is not in the cut list of XGS: Settings yet - Apply puts it there. A host that goes over its quota has its open connections cut all the same, at the read that blocks it.') }}</span>
     <span id="qt-noalias" class="text-warning" style="display: none;">{{ lang._('The alias quota_over is not made yet: Apply makes it. Until then no host is blocked.') }}</span>
     <span id="qt-notours" class="text-warning" style="display: none;">{{ lang._('An alias named quota_over that is not this plugin\'s is in Firewall: Aliases: no host is blocked until it is renamed.') }}</span>
+    <span id="qt-noidentity" class="text-warning" style="display: none;">{{ lang._('os-useridentity is not installed: a quota for a user or a group counts nothing and blocks nothing without it.') }}</span>
+    <span id="qt-noreport" style="display: none;">{{ lang._('Alerts go through os-netreport, which is not installed: no alert is sent.') }}</span>
 </div>
 
 <ul class="nav nav-tabs" data-tabs="tabs" id="maintabs">
@@ -322,12 +388,18 @@
 
 <div class="tab-content content-box">
     <div id="quotas" class="tab-pane active">
+        <div class="qt-bar clearfix">
+            <span class="pull-right">
+                <span><i class="fa fa-info-circle fa-sm fa-fw text-primary"></i> <small>{{ lang._('full help') }}</small> <a href="#"><i class="fa fa-toggle-off fa-fw text-danger" id="show_all_help_quotas"></i></a></span>
+            </span>
+            <span class="text-muted">{{ lang._('A quota of volume or time for each host, user or group, and what it has used this cycle.') }}</span>
+        </div>
         <table id="grid-quotas" class="table table-condensed table-hover table-striped" data-editDialog="DialogQuota">
             <thead>
                 <tr>
                     <th data-column-id="uuid" data-type="string" data-identifier="true" data-visible="false">{{ lang._('ID') }}</th>
                     <th data-column-id="enabled" data-width="6em" data-type="boolean" data-formatter="rowtoggle">{{ lang._('Enabled') }}</th>
-                    <th data-column-id="host" data-type="string" data-formatter="host">{{ lang._('Host') }}</th>
+                    <th data-column-id="host" data-type="string" data-formatter="host">{{ lang._('Applies to') }}</th>
                     <th data-column-id="description" data-type="string">{{ lang._('Description') }}</th>
                     <th data-column-id="volume" data-type="string" data-formatter="volume" data-sortable="false">{{ lang._('Volume') }}</th>
                     <th data-column-id="minutes" data-type="string" data-formatter="minutes" data-sortable="false">{{ lang._('Time') }}</th>
@@ -347,8 +419,12 @@
                 </tr>
             </tfoot>
         </table>
-        <div class="text-muted qt-note">
+        <div id="qt-quotas-empty" class="text-muted qt-note" style="display: none;"></div>
+        <div class="hidden text-muted qt-note" data-for="help_for_quotas">
             {{ lang._('Each host is counted from pf\'s states once a minute: every byte of its connections, to and from the firewall itself too, and what the coprocessor forwards where os-xgs-npu gives pf its counts. A host goes past its limit by what it moves before the read that blocks it and cuts its open connections: up to a minute of its traffic - measured, 11.3 GB past a 500 MB quota at 4 Gbit/s on an XGS 3300, the read 22 s after the limit. Over its quota it is blocked until its cycle starts again or its count is reset here; DNS and the web GUI on the firewall stay as the anti-lockout rule and the owner\'s own rules make them, and what a port forward with a Pass filter rule lets in is not blocked.') }}
+        </div>
+        <div class="hidden text-muted qt-note" data-for="help_for_quotas">
+            {{ lang._('A user\'s or a group\'s quota counts the addresses User Identity maps to it at each read, all of them together: an address is counted for the user it was mapped to then, so the count is as right as that map.') }}
         </div>
         <div class="text-muted qt-note">
             {{ lang._('Changes here are counted from the next minute\'s read, or at once with Apply.') }}

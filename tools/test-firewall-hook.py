@@ -17,6 +17,15 @@ off, with no alias, an alias of that name that is the owner's, one switched off 
 Alias model at all; an object that refuses a rule leaves the hook returning, not stopping the reload
 (os-xgs-npu issue 969); and the hook calls by name only methods every one of them has.
 
+The logon path, while a quota of a user or a group is on and os-useridentity is: what a blocked address
+sends to the domain controllers os-useridentity names, and to the captive portal's ports while it takes
+the portal's sessions, is left to the owner's rules - two marking rules, not quick, tag what goes past
+the firewall and what of that goes to a domain controller, and the block past the firewall takes only
+the first tag, as pf's sticky tags do - while everything else stays blocked; the portal's ports by each
+zone switched on; nothing of it with only hosts' quotas, a user's row off, os-useridentity off or not
+there, the portal's source off (its ports), or no domain controller that is an IPv4 address; one row,
+one zone and a value as config.xml's legacy array holds them.
+
 A refused rule is logged with syslog() as the hook does at run time, so a run of this leaves a "quota: ..."
 line in the system log of the machine it runs on.
 
@@ -110,19 +119,26 @@ AWAY = {'inet': '198.51.100.7', 'inet6': '2001:db8:2::7'}       # past the firew
 
 def verdict(result, family, proto, src, dst, port=None):
     """What the hook's rules do to an inbound packet, by pf's first quick match: 'block', 'pass', or
-    'through' when none of them matches it and the rules after them decide."""
+    'through' when none of them matches it and the rules after them decide. A rule that is not quick
+    decides nothing here - the rules after it do, the last to match - but tags the packet, as pf's tags
+    are sticky (pf.conf(5)), and a later rule's tagged asks for the tag the packet holds by then."""
     table = {OVER['inet'], OVER['inet6']}
     mine = {SELF['inet'], SELF['inet6']}
+    tag = None
     for c in result['calls']:
         r = c[1][1]
-        if r.get('ipprotocol') != family or r.get('direction') != 'in' or r.get('quick') is not True:
+        if r.get('ipprotocol') != family or r.get('direction') != 'in':
             continue
         if r.get('from') == '<quota_over>' and src not in table:
             continue
         to = r.get('to')
-        if to == '(self)' and (dst in mine) == bool(r.get('to_not')):
-            continue
-        if to == '<quota_over>' and dst not in table:
+        if to == '(self)':
+            if (dst in mine) == bool(r.get('to_not')):
+                continue
+        elif to == '<quota_over>':
+            if dst not in table:
+                continue
+        elif to is not None and (dst == to) == bool(r.get('to_not')):
             continue
         want = r.get('protocol')
         if want is not None and proto not in ((6, 17) if want == 'tcp/udp' else (int(PROTO.get(want, want)),)):
@@ -131,7 +147,12 @@ def verdict(result, family, proto, src, dst, port=None):
             low, _, high = r['to_port'].partition(':')
             if port is None or not int(low) <= port <= int(high or low):
                 continue
-        return r.get('type')
+        if r.get('tagged') is not None and r['tagged'] != tag:
+            continue
+        if r.get('tag'):
+            tag = r['tag']
+        if r.get('quick') is True:
+            return r.get('type')
     return 'through'
 
 
@@ -234,6 +255,88 @@ check('the plugin\'s alias no longer External: no rule', rules(hook(aliases=[dic
 check('no Alias model at all: no rule, the reload not stopped', (rules(hook(aliases=None)),), ([],))
 got = hook(refuse='registerFilterRule')
 check('a refused rule does not stop the reload', (got['same'], got['calls']) if isinstance(got, dict) else got, (True, []))
+
+# --- the logon path: a quota of a user or a group on, os-useridentity on
+DC1, DC2 = '192.0.2.5', '198.51.100.53'
+
+
+def people(rows=None, identity=None, zones=None):
+    out = config()
+    out['OPNsense']['Quota']['quotas'] = {'quota': rows if rows is not None else
+                                          [{'enabled': '1', 'kind': 'host'}, {'enabled': '1', 'kind': 'user'}]}
+    if identity is not False:
+        out['OPNsense']['UserIdentity'] = {'general': identity if identity is not None else
+                                           {'enabled': '1', 'domain_controllers': DC1 + ',' + DC2, 'portal': '1'}}
+    out['OPNsense']['captiveportal'] = {'zones': {'zone': zones if zones is not None else
+                                                  [{'enabled': '1', 'zoneid': '0'}, {'enabled': '1', 'zoneid': '3'},
+                                                   {'enabled': '0', 'zoneid': '5'}]}}
+    return out
+
+
+def tcp_ports(result, family='inet'):
+    return [c[1][1]['to_port'] for c in result['calls']
+            if c[1][1].get('ipprotocol') == family and c[1][1].get('protocol') == 'tcp']
+
+
+def past(result):
+    """[(family, quick, tag, tagged, to)] of the rules from the table with no protocol: past the firewall,
+    and the marks."""
+    return [(c[1][1]['ipprotocol'], c[1][1].get('quick'), c[1][1].get('tag'), c[1][1].get('tagged'),
+             ('!' if c[1][1].get('to_not') else '') + c[1][1]['to'])
+            for c in result['calls'] if c[1][1].get('from') == '<quota_over>' and c[1][1].get('protocol') is None]
+
+
+PORTAL = ['1:52', '54:79', '81:442', '444:7999', '8001:8002', '8004:8999', '9001:9002', '9004:65535']
+PLAIN = [('inet', True, None, None, '!(self)'), ('inet6', True, None, None, '!(self)')]
+got = hook(conf=people())
+check('a user\'s quota on: the portal\'s ports of each zone switched on - 8000 and 9000 plus its number - left out of the '
+      'TCP blocks, both families', (tcp_ports(got), tcp_ports(got, 'inet6')), (PORTAL, PORTAL))
+check('... two marks, not quick - past the firewall, then to each domain controller - and the block past the firewall '
+      'of the first mark only; IPv6 as before',
+      past(got), [('inet', False, 'QUOTA_OVER', None, '!(self)'), ('inet', False, 'QUOTA_LOGON', None, DC1),
+                  ('inet', False, 'QUOTA_LOGON', None, DC2), ('inet', True, None, 'QUOTA_OVER', '!(self)'),
+                  ('inet6', True, None, None, '!(self)')])
+check('... still nothing but blocks, every one inbound and described; each one not quick a mark',
+      [(c[1][1].get('type'), c[1][1].get('direction'), c[1][1].get('descr', '').startswith('Quotas: '),
+        c[1][1].get('quick') is True or bool(c[1][1].get('tag'))) for c in got['calls']
+       if (c[1][1].get('type'), c[1][1].get('direction'), c[1][1].get('descr', '').startswith('Quotas: '),
+           c[1][1].get('quick') is True or bool(c[1][1].get('tag'))) != ('block', 'in', True, True)], [])
+o, me, away = OVER['inet'], SELF['inet'], AWAY['inet']
+check('IPv4: what a blocked address sends to a domain controller - Kerberos, LDAP, SMB, ICMP - not decided here: the '
+      'owner\'s rules decide it, as before it went over',
+      [verdict(got, 'inet', p, o, dc, port) for dc, p, port in ((DC1, 6, 88), (DC1, 17, 88), (DC1, 17, 389), (DC1, 6, 445),
+                                                                 (DC1, 1, None), (DC2, 6, 88))], ['through'] * 6)
+check('IPv4: everything else past the firewall still blocked here',
+      [verdict(got, 'inet', p, o, away, port) for p, port in ((6, 443), (17, 53), (6, 88), (1, None), (47, None))],
+      ['block'] * 5)
+check('IPv4: the portal\'s ports on the firewall left to the portal\'s own rules; another zone\'s, one switched off, and '
+      'the firewall\'s other ports blocked',
+      [verdict(got, 'inet', 6, o, me, port) for port in (8000, 8003, 9000, 9003, 8001, 8005, 9005, 22, 3128)],
+      ['through'] * 4 + ['block'] * 5)
+check('IPv4: an address under its quota - nothing here matches it, to a domain controller or past',
+      [verdict(got, 'inet', 6, UNDER['inet'], dst, 88) for dst in (DC1, away)], ['through'] * 2)
+check('IPv6: past the firewall blocked as before; the portal\'s ports left out',
+      [verdict(got, 'inet6', 6, OVER['inet6'], AWAY['inet6'], 88), verdict(got, 'inet6', 6, OVER['inet6'], SELF['inet6'], 8000)],
+      ['block', 'through'])
+check('the hosts\' quotas only, a user\'s row switched off: the rules of a host\'s quota, nothing kept beside them',
+      rules(hook(conf=people(rows=[{'enabled': '1', 'kind': 'host'}, {'enabled': '0', 'kind': 'user'}]))), want(HTTPS))
+check('os-useridentity switched off, or not there: the rules of a host\'s quota',
+      [rules(hook(conf=people(identity={'enabled': '0', 'domain_controllers': DC1, 'portal': '1'}))),
+       rules(hook(conf=people(identity=False)))], [want(HTTPS)] * 2)
+got = hook(conf=people(identity={'enabled': '1', 'domain_controllers': DC1, 'portal': '0'}))
+check('the portal\'s source off: its ports blocked as the firewall\'s others; a domain controller still left out',
+      (tcp_ports(got), verdict(got, 'inet', 6, o, me, 8000), verdict(got, 'inet', 6, o, DC1, 88)),
+      (HTTPS, 'block', 'through'))
+got = hook(conf=people(rows={'enabled': '1', 'kind': 'group'}, zones={'enabled': '1', 'zoneid': '2'},
+                       identity={'enabled': ['1'], 'domain_controllers': [DC1], 'portal': ['1']}))
+check('one row and one zone as the legacy array holds them, values as lists of one: a group\'s quota, zone 2 kept, '
+      'the domain controller left out',
+      (tcp_ports(got), [r[4] for r in past(got) if r[2] == 'QUOTA_LOGON'], verdict(got, 'inet', 6, o, DC1, 445)),
+      (['1:52', '54:79', '81:442', '444:8001', '8003:9001', '9003:65535'], [DC1], 'through'))
+got = hook(conf=people(identity={'enabled': '1', 'domain_controllers': 'dc1.example.com 2001:db8::5 192.0.2.300',
+                                 'portal': '1'}))
+check('no domain controller that is an IPv4 address: no mark, the block past the firewall as before; the portal kept',
+      (past(got), tcp_ports(got)), (PLAIN, PORTAL))
 
 with open(HOOK, encoding='utf-8') as f:
     source = f.read()

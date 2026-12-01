@@ -258,6 +258,7 @@ with tempfile.TemporaryDirectory() as tmp:
     # uninstall.sh: the table and the alias first, then the files
     os.remove(box.fake + XGS)
     box.write(box.fake + STATE + '/state.json', '{}')
+    box.write(box.fake + STATE + '/alerts/quota-u1-1-near.json', '{}')     # an alert os-netreport has not sent yet
     os.makedirs(box.fake + '/usr/local/opnsense/scripts/quota/__pycache__', exist_ok=True)
     box.write(box.tables, '-pa----\tquota_over\n-pa----\tbogons\n')
     box.forget()

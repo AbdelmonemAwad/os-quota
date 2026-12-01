@@ -15,4 +15,16 @@
         <type>text</type>
         <help>A time quota counts minutes of use: a minute of the clock in which the host moved more than this many kilobytes, both ways together (1 KB = 1,000 bytes), so a device that only keeps itself connected in the background uses none. 0: any byte makes a minute of use. Empty: the plugin's own value, 100 KB in this release - a first value, until a measurement of idle devices sets it; left empty, a later release's value applies.</help>
     </field>
+    <field>
+        <id>quota.general.near_percent</id>
+        <label>Near the limit (%)</label>
+        <type>text</type>
+        <help>A quota is near its limit from this share of its volume or of its minutes, whichever is larger: the Quotas tab and the cards say so, and an alert goes once a cycle. 80 by default.</help>
+    </field>
+    <field>
+        <id>quota.general.alerts</id>
+        <label>Alerts</label>
+        <type>checkbox</type>
+        <help>Send an alert through os-netreport when a quota comes near its limit and when it goes over and is blocked, once a cycle each - by the mail, webhook or ntfy set in its Settings, with its "Alerts from other XGS plugins" on. Without os-netreport no alert is sent.</help>
+    </field>
 </form>

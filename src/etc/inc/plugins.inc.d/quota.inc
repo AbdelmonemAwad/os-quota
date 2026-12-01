@@ -18,12 +18,13 @@
  *   block in to <quota_over>                              and every new connection to it
  *
  * What a host over its quota keeps (settled point 7's starred choice) is DNS and the web GUI on the
- * firewall itself, and nothing else - kept, not given: those are left out of the block, so what decides
- * them is what decided them before the host went over - core's anti-lockout rule (priority 5, its one
- * interface, none when "Disable anti-lockout" is set) and the owner's own rules. So nobody - the owner on
- * his own PC among them - is locked out by a quota, and a host the owner's rules keep away from the
- * firewall (a guest network) is not let in by going over one. A pass here would come before both: at
- * priority 1 it would open DNS and the GUI on every address of the firewall, from every interface.
+ * firewall itself, and nothing else but the logon path below - kept, not given: those are left out of
+ * the block, so what decides them is what decided them before the host went over - core's anti-lockout
+ * rule (priority 5, its one interface, none when "Disable anti-lockout" is set) and the owner's own
+ * rules. So nobody - the owner on his own PC among them - is locked out by a quota, and a host the
+ * owner's rules keep away from the firewall or a domain controller (a guest network) is not let in by
+ * going over one. A pass here would come before both: at priority 1 it would open them on every
+ * interface.
  *
  * Core's own priority-1 rules come first - DHCP and IPv6's neighbour discovery among them - so the host
  * keeps its address and its link. The web GUI's ports are core's own anti-lockout choice without SSH: its
@@ -33,6 +34,26 @@
  *
  * A port forward whose filter rule association is Pass is written "rdr pass": pf checks no filter rule
  * for it, these blocks among them, so what such a forward lets in is outside the block (README).
+ *
+ * The logon path, while a quota of a user or a group is on: kept the same way, not given. A blocked
+ * address that cannot log on keeps its old user - the next user at that PC logs on with cached
+ * credentials or not at all, the domain controller writes no event, and os-useridentity moves nothing
+ * until the mapping's lifetime ends (480 minutes by default) - so what it sends to the domain controllers
+ * os-useridentity names, and to the captive portal's own ports while os-useridentity takes the portal's
+ * sessions, is left out of the block, and the owner's rules decide it as they did before it went over:
+ *
+ *   block in from <quota_over> to ! (self) tag QUOTA_OVER         not quick: marks what it sends past
+ *   block in from <quota_over> to <domain controller> tag         the firewall, then what of that goes
+ *            QUOTA_LOGON                                          to a domain controller
+ *   block in quick from <quota_over> to ! (self) tagged           the block past the firewall, of the
+ *            QUOTA_OVER                                           first mark only
+ *
+ * pf's tags are sticky (pf.conf(5)): a rule that is not the last to match still tags, and a later one
+ * replaces the tag. Neither marking rule is quick, so neither decides: a packet no later rule passes is
+ * blocked, as OPNsense's own default rule blocks it. The domain controllers are IPv4 (os-useridentity's
+ * field), so IPv6 keeps the one block. The portal's ports - core's own, 8000 and 9000 plus each zone's
+ * number, to which its redirect sends a client not logged on yet - are left out of the TCP blocks, as the
+ * web GUI's are.
  *
  * A block stops new connections only; the ones already open are cut by the plugin's run (enforce.py).
  *
@@ -56,6 +77,96 @@ function quota_general()
 function quota_enabled()
 {
     return (quota_general()['enabled'] ?? '0') === '1';
+}
+
+/*
+ * A value of config.xml's legacy array as its text: one the parser took as a list (an element named as
+ * one of its list tags) is a list of one.
+ */
+function quota_text($value)
+{
+    if (is_array($value)) {
+        $value = count($value) === 1 && isset($value[0]) && !is_array($value[0]) ? $value[0] : '';
+    }
+    return trim((string)$value);
+}
+
+/*
+ * The rows of a list in the legacy array: one row is the row itself there, several a list of rows.
+ */
+function quota_rows($rows)
+{
+    if (!is_array($rows) || $rows === []) {
+        return [];
+    }
+    return array_values(array_filter(isset($rows[0]) ? $rows : [$rows], 'is_array'));
+}
+
+/*
+ * Whether a quota of a user or a group is switched on.
+ */
+function quota_people_on()
+{
+    global $config;
+
+    foreach (quota_rows($config['OPNsense']['Quota']['quotas']['quota'] ?? []) as $row) {
+        $on = !isset($row['enabled']) || quota_text($row['enabled']) === '1';
+        if ($on && in_array(quota_text($row['kind'] ?? 'host'), ['user', 'group'], true)) {
+            return true;
+        }
+    }
+    return false;
+}
+
+/*
+ * os-useridentity's settings while it is installed and switched on, or null.
+ */
+function quota_identity()
+{
+    global $config;
+
+    $general = $config['OPNsense']['UserIdentity']['general'] ?? null;
+    return is_array($general) && quota_text($general['enabled'] ?? '0') === '1' ? $general : null;
+}
+
+/*
+ * The domain controllers os-useridentity names, each an IPv4 address (what is not one, its hook says in
+ * the system log and leaves out).
+ */
+function quota_logon_servers(array $identity)
+{
+    $out = [];
+    $text = quota_text($identity['domain_controllers'] ?? '');
+    foreach (preg_split('/[\s,;]+/', $text, -1, PREG_SPLIT_NO_EMPTY) as $dc) {
+        if (filter_var($dc, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4) !== false) {
+            $out[$dc] = true;
+        }
+    }
+    return array_keys($out);
+}
+
+/*
+ * The captive portal's own ports on the firewall, while os-useridentity takes the portal's sessions: for
+ * each zone switched on, core's 8000 plus its number (HTTPS) and 9000 plus it (HTTP), as
+ * captiveportal.inc gives them.
+ */
+function quota_portal_ports(array $identity)
+{
+    global $config;
+
+    if (quota_text($identity['portal'] ?? '0') !== '1') {
+        return [];
+    }
+    $out = [];
+    foreach (quota_rows($config['OPNsense']['captiveportal']['zones']['zone'] ?? []) as $zone) {
+        $id = quota_text($zone['zoneid'] ?? '');
+        if ((isset($zone['enabled']) && quota_text($zone['enabled']) !== '1') || !ctype_digit($id) || (int)$id > 19) {
+            continue;
+        }
+        $out[] = (string)(8000 + (int)$id);
+        $out[] = (string)(9000 + (int)$id);
+    }
+    return $out;
 }
 
 /*
@@ -146,10 +257,23 @@ function quota_firewall($fw)
         }
         $from = ['from' => '<quota_over>'];
         $self = $from + ['to' => '(self)'];
-        $tcp = quota_other_ports(array_merge(['53'], quota_gui_ports()));
+        $identity = quota_people_on() ? quota_identity() : null;
+        $logon = $identity !== null ? quota_logon_servers($identity) : [];
+        $portal = $identity !== null ? quota_portal_ports($identity) : [];
+        $tcp = quota_other_ports(array_merge(['53'], quota_gui_ports(), $portal));
         $udp = quota_other_ports(['53']);
         foreach (['inet', 'inet6'] as $family) {
-            quota_block($fw, $family, $self + ['to_not' => true], 'a host over its quota');
+            $past = $self + ['to_not' => true];
+            if ($family == 'inet' && !empty($logon)) {
+                quota_block($fw, $family, $past + ['quick' => false, 'tag' => 'QUOTA_OVER'],
+                    'a host over its quota, past the firewall (a mark, not quick)');
+                foreach ($logon as $dc) {
+                    quota_block($fw, $family, $from + ['to' => $dc, 'quick' => false, 'tag' => 'QUOTA_LOGON'],
+                        'a host over its quota, to a domain controller of User Identity: the owner\'s rules decide');
+                }
+                $past['tagged'] = 'QUOTA_OVER';
+            }
+            quota_block($fw, $family, $past, 'a host over its quota');
             foreach ($tcp as $ports) {
                 quota_block($fw, $family, $self + ['protocol' => 'tcp', 'to_port' => $ports],
                     'a host over its quota, to the firewall but DNS and the web GUI');

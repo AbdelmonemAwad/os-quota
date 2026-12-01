@@ -6,8 +6,8 @@
 # Remove the Quotas plugin: the table emptied and what the coprocessor dropped for it handed back to the
 # host, once (configctl quota leave), the alias quota_over taken out of Firewall: Aliases -
 # switched off instead where a rule or a setting still names it - and out of XGS: Settings' cut list, its
-# files, its state in /var/db/os-quota (the counts with it), and the table taken out of pf. Kept: the
-# settings in config.xml.
+# files, its state in /var/db/os-quota (the counts with it, and any alert os-netreport has not sent yet),
+# and the table taken out of pf. Kept: the settings in config.xml.
 
 # The minute's run and the boot's read first, so that neither starts a read while the plugin goes - cron
 # reads its files again at the next minute - then a read in progress, then the table and the alias, while

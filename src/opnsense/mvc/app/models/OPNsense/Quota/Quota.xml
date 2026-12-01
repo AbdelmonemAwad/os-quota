@@ -38,21 +38,72 @@
                 <Required>N</Required>
                 <Mask>/^[0-9a-fA-F,-]{0,200}$/</Mask>
             </cut_added>
+            <!-- The page's "near the limit", and the alert before the limit (top-09): this share of a
+                 quota or more; 80, phase 1's fixed value, by default. -->
+            <near_percent type="IntegerField">
+                <Required>Y</Required>
+                <Default>80</Default>
+                <MinimumValue>1</MinimumValue>
+                <MaximumValue>99</MaximumValue>
+                <ValidationMessage>A share from 1 to 99 %.</ValidationMessage>
+            </near_percent>
+            <!-- An alert for os-netreport near the limit and over it (settled point 11, b): files in
+                 /var/db/os-quota/alerts, written only where os-netreport is installed. -->
+            <alerts type="BooleanField">
+                <Required>Y</Required>
+                <Default>1</Default>
+            </alerts>
         </general>
-        <!-- A quota for a host (svc-4-03, svc-2-09): by volume, by minutes of use, or both, on a cycle. -->
+        <!-- A quota for a host (svc-4-03, svc-2-09), or for a user or a group of os-useridentity (top-09):
+             by volume, by minutes of use, or both, on a cycle from a start day the owner chooses. -->
         <quotas>
             <quota type="ArrayField">
                 <enabled type="BooleanField">
                     <Required>Y</Required>
                     <Default>1</Default>
                 </enabled>
-                <!-- An address, IPv4 or IPv6, or a MAC (settled point 9's starred choice); Quota.php
-                     checks it through library OPNsense\Quota\Host. -->
-                <host type="TextField">
+                <!-- What the quota is for; a row of phase 1 has none, and is a host's. Not named user or
+                     group: OPNsense's legacy config parser takes every element of those names for a list. -->
+                <kind type="OptionField">
                     <Required>Y</Required>
+                    <Default>host</Default>
+                    <OptionValues>
+                        <host>Host</host>
+                        <user>User</user>
+                        <group>Group</group>
+                    </OptionValues>
+                </kind>
+                <!-- An address, IPv4 or IPv6, or a MAC (settled point 9's starred choice); Quota.php
+                     checks it through library OPNsense\Quota\Host, and asks for it on a host's row. -->
+                <host type="TextField">
+                    <Required>N</Required>
                     <Mask>/^[0-9A-Fa-f:.\-]{2,45}$/</Mask>
                     <ValidationMessage>An IPv4 or IPv6 address, or a MAC address.</ValidationMessage>
                 </host>
+                <!-- A user's or a group's row in os-useridentity, by its uuid: its pf table (uid_) holds the
+                     addresses counted. Empty choices where os-useridentity is not installed. -->
+                <identity_user type="ModelRelationField">
+                    <Model>
+                        <users>
+                            <source>OPNsense.UserIdentity.UserIdentity</source>
+                            <items>users.user</items>
+                            <display>name</display>
+                        </users>
+                    </Model>
+                    <Required>N</Required>
+                    <ValidationMessage>No such user in User Identity.</ValidationMessage>
+                </identity_user>
+                <identity_group type="ModelRelationField">
+                    <Model>
+                        <groups>
+                            <source>OPNsense.UserIdentity.UserIdentity</source>
+                            <items>groups.group</items>
+                            <display>name</display>
+                        </groups>
+                    </Model>
+                    <Required>N</Required>
+                    <ValidationMessage>No such group in User Identity.</ValidationMessage>
+                </identity_group>
                 <!-- Megabytes (1 MB = 1,000,000 bytes) in the cycle, both ways together; empty: none -->
                 <volume type="IntegerField">
                     <Required>N</Required>
@@ -72,10 +123,32 @@
                     <Default>day</Default>
                     <OptionValues>
                         <day>Daily, from 00:00</day>
-                        <week>Weekly, from Monday 00:00</week>
-                        <month>Monthly, from the 1st 00:00</month>
+                        <week>Weekly, from its start day 00:00</week>
+                        <month>Monthly, from its start day 00:00</month>
                     </OptionValues>
                 </cycle>
+                <!-- The start day the owner chooses (top-09): a weekly cycle's weekday, ISO 8601's numbers,
+                     and a monthly cycle's day, the month's last where it has fewer (cycles.py). -->
+                <week_day type="OptionField">
+                    <Required>Y</Required>
+                    <Default>1</Default>
+                    <OptionValues>
+                        <option1 value="1">Monday</option1>
+                        <option2 value="2">Tuesday</option2>
+                        <option3 value="3">Wednesday</option3>
+                        <option4 value="4">Thursday</option4>
+                        <option5 value="5">Friday</option5>
+                        <option6 value="6">Saturday</option6>
+                        <option7 value="7">Sunday</option7>
+                    </OptionValues>
+                </week_day>
+                <month_day type="IntegerField">
+                    <Required>Y</Required>
+                    <Default>1</Default>
+                    <MinimumValue>1</MinimumValue>
+                    <MaximumValue>31</MaximumValue>
+                    <ValidationMessage>A day of the month, from 1 to 31.</ValidationMessage>
+                </month_day>
                 <description type="DescriptionField">
                     <Required>N</Required>
                 </description>

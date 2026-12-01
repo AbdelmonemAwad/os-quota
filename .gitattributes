@@ -33,6 +33,7 @@ tools/test-install.py export-ignore
 tools/test-model.php export-ignore
 tools/test-mvc.php export-ignore
 tools/test-page.py export-ignore
+tools/test-people.py export-ignore
 tools/test-self-update.py export-ignore
 tools/test-states.py export-ignore
 # README.md is left out too, as in os-blocklists since 2026-10-30: nothing on an appliance reads it.

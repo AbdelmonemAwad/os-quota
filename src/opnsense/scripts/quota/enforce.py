@@ -20,10 +20,25 @@ it holds (account.cut_here()):
   - on the coprocessor first, where os-xgs-npu is installed: its hwdrop.drop_addresses(), which with XGS:
     Settings' "Cut in hardware" on drops every connection with an end among those addresses there at once,
     both ways, and with it off drops none (drop_in_hardware(), below);
+  - then, where os-xgs-npu gives pf the coprocessor's counts (XGS: Settings' "Count hardware traffic in
+    pf", on unless the owner turned it off), the same connections taken out of hardware while their pf
+    states are still there, by hwdrop.release_addresses() (take_out_in_hardware(), below). Each driver gives
+    the states, at that take-out, what the coprocessor counted for them that pf did not have yet - a few
+    seconds of the stream: the drivers give pf the counts at their visits, every 5 s on the XGS 3300, and
+    at a take-out. A killed state takes what it holds with it, and the driver has nobody to give the rest
+    to: until 2026-11-30 the cut lost it. In the lab of 2026-11-29 on the second XGS 3300, a stream cut at
+    1 MB/s was counted 17.0 % short of what crossed the firewall (5,329,520 bytes of 31,397,192);
   - then every pf state with an end among them, killed by its id as OPNsense's own Sessions page kills one
-    (pfctl -k id -k id/creator). The states are read again after the table has the address, so one opened
-    in between is not missed. A connection the coprocessor forwards goes with its state: each driver takes
-    it out of hardware once pf no longer holds it.
+    (pfctl -k id -k id/creator). The states are read again after the table has the address and after the
+    hardware steps, so one opened in between is not missed, and the read counts what they gained since it
+    looked (account.last_counts()) before they go. A connection the coprocessor forwards and that was not
+    taken out goes with its state: each driver takes it out of hardware once pf no longer holds it.
+
+What the take-out costs: a connection taken out is the host's again until pf lets its state go, so its
+frames reach the host for the moment between the take-out and the kill - counted, as pf passes them - and
+after the kill a sender that goes on sending reaches the host, whose pf blocks it, where a connection left
+dropped on the coprocessor kept its frames there. A TCP sender that gets no answer backs off and stops; one
+that sends UDP without waiting for answers goes on until it gives up, and the host's pf drops each frame.
 
 Where os-xgs-npu is installed, aliases.php puts quota_over in its XGS: Settings, "Cut open connections when
 listed", too: lists_cut.py compares the table with its last minute's and cuts what it gained - by then
@@ -33,12 +48,13 @@ XGS 3300 at 3 Gbit/s let 31.5 GB pass after the limit, the XGS 136 9.5 GB. Where
 out of that list after the plugin put it there, nothing is cut, here either: his choice stands.
 
 THE HARDWARE STEP comes from os-blocklists' cut.py (2026-11-16, its deadline 2026-11-17): os-xgs-npu's
-hwdrop.py loaded from its installed place, not copied; HW_DEADLINE seconds for it, in a thread of its own,
-and then the pf cut goes on whatever it is doing (within()), its count "unknown". It needs root, as cron,
-configd and the boot run the read.
+hwdrop.py loaded from its installed place, not copied; HW_DEADLINE seconds for each of its steps - the
+drop, the take-out - in a thread of its own, and then the cut goes on whatever it is doing (within()), its
+count "unknown". It needs root, as cron, configd and the boot run the read.
 
 Leaving the table cuts nothing: a host whose cycle starts again just passes again. A connection the
-coprocessor dropped - here or by lists_cut.py - stays dropped there while its sender goes on sending it,
+coprocessor dropped and no take-out took out - dropped by lists_cut.py, or here with "Count hardware
+traffic in pf" off or a take-out late or failed - stays dropped there while its sender goes on sending it,
 whatever the table says after, so where os-xgs-npu is installed the read that takes an address out of the
 table hands its connections back to the host (release_in_hardware(), hwdrop.release_addresses(), as
 os-blocklists' cut.py hands back the entries a list lost), and pf decides their frames again: a sender that
@@ -55,6 +71,7 @@ import os
 import subprocess
 import sys
 import threading
+import time
 
 import states
 
@@ -62,6 +79,7 @@ PFCTL = '/sbin/pfctl'
 TABLE = 'quota_over'
 BATCH = 64
 HW_DEADLINE = 5             # seconds the hardware step may take; then the pf cut goes on without it
+GONE_WAIT = 30              # seconds pf is given to let go of the table after a reload without the hook
 UNKNOWN = 'unknown'         # how many a hardware step dropped, when it was left at its deadline or failed
 _left = []                  # the hardware steps left at their deadline, while they still run
 
@@ -80,6 +98,10 @@ class Pf:
         except (OSError, subprocess.SubprocessError) as error:
             return 1, str(error)
         return done.returncode, (done.stdout or '') + (done.stderr or '')
+
+    def pause(self, seconds):
+        """A wait between two looks at pf; none in the tests."""
+        time.sleep(seconds)
 
     def show(self, table=TABLE):
         """What the table holds, or None when pf has no such table."""
@@ -127,11 +149,13 @@ def sync(pf, want):
     return add, remove
 
 
-def cut(pf, addresses):
-    """Every state with an end among addresses killed: how many were."""
+def cut(pf, addresses, text=None):
+    """Every state with an end among addresses killed: how many were. text: pf's states as the caller has
+    just read them for this cut, or None to read them here."""
     if not addresses:
         return 0
-    text = pf.states()
+    if text is None:
+        text = pf.states()
     if text is None:
         return 0
     killed = 0
@@ -283,17 +307,39 @@ def release_in_hardware(addresses, path, say=None, later=True):
     plugin's removal none does, and what say() is told then is what is true: the connections the step did
     not hand back stay dropped on the coprocessor until their senders stop, and XGS: Offloaded Flows'
     Return to host frees them."""
-    say = say or (lambda message: None)
-    hw = hwdrop(path, say)
-    if hw is None or not hasattr(hw, 'release_addresses'):
-        return None
-    match = ends(addresses)
     if later:
         what, then = 'the hand-back from hardware', 'tried again at the next read'
     else:
         what = 'the hand-back from hardware at the removal of Quotas'
         then = ('the connections of %s that the coprocessor dropped and it did not hand back stay dropped there until '
                 'their senders stop - XGS: Offloaded Flows\' Return to host frees them' % named(addresses))
+    return released(addresses, path, say, what, then)
+
+
+def take_out_in_hardware(addresses, path, say=None):
+    """Every connection with an end among addresses - those a cut is about to kill the pf states of - taken
+    out of hardware by os-xgs-npu's hwdrop at path (its release_addresses) while those states are still
+    there, after drop_in_hardware() and before the pf cut: each driver gives the states, at the take-out,
+    what the coprocessor counted for the connection that pf did not have yet, and what the fast path
+    counted after its last statistics message where the driver waits for the reclaim's answer
+    (os-xgs-npu's issue #1189, its pull request #1191). Killed first, a state takes its count with it,
+    and the driver gives the rest to nobody. Called only where "Count hardware traffic in pf" is on:
+    with it off a take-out gives pf nothing. How many the driver took out; UNKNOWN when the step was
+    left at its deadline or failed - nothing is kept to try again, as the states are killed next; None
+    without hwdrop.py, one that does not load, or one older than its release_addresses."""
+    return released(addresses, path, say, 'the take-out from hardware for the cut\'s last counts',
+                    'what the coprocessor counted for those connections that pf did not have yet is not counted')
+
+
+def released(addresses, path, say, what, then):
+    """hwdrop.release_addresses() for addresses, given HW_DEADLINE in a thread of its own: how many the
+    driver handed back, UNKNOWN, or None (release_in_hardware()). What it could not do is said through
+    say() as `what`, and what follows from it as `then`."""
+    say = say or (lambda message: None)
+    hw = hwdrop(path, say)
+    if hw is None or not hasattr(hw, 'release_addresses'):
+        return None
+    match = ends(addresses)
     try:
         return int(within(HW_DEADLINE, lambda stop: hw.release_addresses(Until(match, stop))) or 0)
     except HardwareBusy:
@@ -315,19 +361,33 @@ def flush(pf):
     return sorted(held)
 
 
-def kill_table(pf):
+def kill_table(pf, wait=GONE_WAIT):
     """The table taken out of pf when its alias is gone and no rule uses it: a table outlives its alias
-    and goes on holding its addresses (os-blocklists, 2026-10-29). True when it was killed."""
-    status, out = pf.run(['-v', '-s', 'Tables'])
+    and goes on holding its addresses (os-blocklists, 2026-10-29). True when it was killed.
+
+    Right after the reload without the hook, pf still counts the old rules' references to the table for a
+    while: on the second XGS 3300 (2026-11-22) an Apply with Quotas off found it a rule's, left it, and the
+    empty table stayed in pf with nothing to take it out; its references were gone some 15 seconds later.
+    So pf is given wait seconds at most to let go of it first, as the removal gives it."""
+    waited = 0
+    while True:
+        status, out = pf.run(['-v', '-s', 'Tables'])
+        if status != 0:
+            return False
+        flags = None
+        for line in out.splitlines():
+            parts = line.split()
+            if len(parts) >= 2 and parts[1] == TABLE:
+                flags = parts[0]
+        if flags is None:
+            return False
+        if 'r' not in flags:
+            break
+        if waited >= wait:
+            return False
+        pf.pause(1)
+        waited += 1
+    status, text = pf.run(['-t', TABLE, '-T', 'kill'])
     if status != 0:
-        return False
-    for line in out.splitlines():
-        parts = line.split()
-        if len(parts) >= 2 and parts[1] == TABLE:
-            if 'r' in parts[0]:
-                return False
-            status, text = pf.run(['-t', TABLE, '-T', 'kill'])
-            if status != 0:
-                pf.errors.append('pfctl -t %s -T kill: %s' % (TABLE, text.strip()[:200]))
-            return status == 0
-    return False
+        pf.errors.append('pfctl -t %s -T kill: %s' % (TABLE, text.strip()[:200]))
+    return status == 0
