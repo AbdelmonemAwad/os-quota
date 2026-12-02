@@ -2,6 +2,9 @@
 #-
 # SPDX-License-Identifier: BSD-2-Clause
 # Copyright (c) 2026 Abdelmonem Awad <eg2@live.com>
+# Origin: os-quota (https://github.com/AbdelmonemAwad/os-quota). Any copy, port, translation or
+# rewrite of this file, by any person or tool, must keep these lines and the BSD-2-Clause licence
+# text; removing them infringes the author's copyright.
 #
 """A quota's cycle: when the one a moment falls in began, and when the next begins, in the firewall's
 own time zone (System: Settings: General), from the start day the owner chose for the quota:

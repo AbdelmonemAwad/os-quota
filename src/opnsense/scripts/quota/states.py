@@ -2,6 +2,9 @@
 #-
 # SPDX-License-Identifier: BSD-2-Clause
 # Copyright (c) 2026 Abdelmonem Awad <eg2@live.com>
+# Origin: os-quota (https://github.com/AbdelmonemAwad/os-quota). Any copy, port, translation or
+# rewrite of this file, by any person or tool, must keep these lines and the BSD-2-Clause licence
+# text; removing them infringes the author's copyright.
 #
 """pf's states, read as the quotas count them (settled point 1: from the states, the only count that holds
 what a connection in hardware carried - os-xgs-npu's "Count hardware traffic in pf" adds the

@@ -2,6 +2,9 @@
 #-
 # SPDX-License-Identifier: BSD-2-Clause
 # Copyright (c) 2026 Abdelmonem Awad <eg2@live.com>
+# Origin: os-quota (https://github.com/AbdelmonemAwad/os-quota). Any copy, port, translation or
+# rewrite of this file, by any person or tool, must keep these lines and the BSD-2-Clause licence
+# text; removing them infringes the author's copyright.
 #
 """What the page shows, as one JSON object: whether the plugin is on, each quota with what its host - or
 its user or group - used this cycle, the last read and the last error, the table and how many addresses

@@ -3,6 +3,9 @@
 /*
  * SPDX-License-Identifier: BSD-2-Clause
  * Copyright (c) 2026 Abdelmonem Awad <eg2@live.com>
+ * Origin: os-quota (https://github.com/AbdelmonemAwad/os-quota). Any copy, port, translation or
+ * rewrite of this file, by any person or tool, must keep these lines and the BSD-2-Clause licence
+ * text; removing them infringes the author's copyright.
  *
  * What a quota's Host may be (settled point 9's starred choice): one address, IPv4 or IPv6, or a MAC,
  * whose addresses the scripts follow through OPNsense's host discovery at each read, so a device with
