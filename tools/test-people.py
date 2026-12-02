@@ -1,6 +1,9 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: BSD-2-Clause
 # Copyright (c) 2026 Abdelmonem Awad <eg2@live.com>
+# Origin: os-quota (https://github.com/AbdelmonemAwad/os-quota). Any copy, port, translation or
+# rewrite of this file, by any person or tool, must keep these lines and the BSD-2-Clause licence
+# text; removing them infringes the author's copyright.
 """Phase 2 (src/opnsense/scripts/quota: settings.py, cycles.py, account.py, status.py): quotas for the users
 and groups of os-useridentity, the cycles from a start day the owner chooses, and the alerts before the
 limit left for os-netreport - with stand-ins for pfctl (its states, quota_over and os-useridentity's uid_

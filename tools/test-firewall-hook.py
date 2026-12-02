@@ -1,6 +1,9 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: BSD-2-Clause
 # Copyright (c) 2026 Abdelmonem Awad <eg2@live.com>
+# Origin: os-quota (https://github.com/AbdelmonemAwad/os-quota). Any copy, port, translation or
+# rewrite of this file, by any person or tool, must keep these lines and the BSD-2-Clause licence
+# text; removing them infringes the author's copyright.
 """The firewall hook in src/etc/inc/plugins.inc.d/quota.inc against the rule-registering object of every
 OPNsense it runs on, with PHP and no OPNsense - os-xgs-npu's and os-useridentity's harness: 26.7 to 26.7.2,
 26.7.3 to 26.7.8 and 27.1 each name their methods differently, and registerFilterRule() is in all of them.
