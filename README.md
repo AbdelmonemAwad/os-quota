@@ -15,7 +15,7 @@
 > install only this project's signed releases. Full notice: [npuforge.org/notice](https://npuforge.org/notice/).
 
 <p align="center">
-  <img alt="status: written, not released" src="https://img.shields.io/badge/status-written%2C%20not%20released-lightgrey.svg?style=flat-square">
+  <a href="https://github.com/AbdelmonemAwad/os-quota/releases/latest"><img alt="the newest release" src="https://img.shields.io/github/v/release/AbdelmonemAwad/os-quota?sort=semver&amp;style=flat-square&amp;label=release&amp;color=8250df"></a>
   <a href="https://github.com/AbdelmonemAwad/os-quota/actions/workflows/checks.yml"><img alt="checks on main" src="https://img.shields.io/github/actions/workflow/status/AbdelmonemAwad/os-quota/checks.yml?branch=main&amp;style=flat-square&amp;label=checks"></a>
   <a href="LICENSE"><img alt="licence: BSD-2-Clause" src="https://img.shields.io/badge/licence-BSD--2--Clause-blue.svg?style=flat-square"></a>
   <a href="#what-is-tested"><img alt="OPNsense 26.7" src="https://img.shields.io/badge/OPNsense-26.7-d94f00.svg?style=flat-square"></a>
@@ -31,7 +31,8 @@ Time and volume quotas per host, and per user and group with os-useridentity, fr
 > Quotas as a plugin of its own. No code has been written or moved into it, and there is no
 > release.~~
 >
-> **Written, not released (2026-11-20).** A quota for each host named, or for a user or a group of
+> ~~**Written, not released (2026-11-20).**~~ **1.0.0, the first release (2026-11-20), carried a host's quota;
+> 1.0.1 (2026-12-01) added users and groups, start days and alerts.** A quota for each host named, or for a user or a group of
 > os-useridentity, by volume, by minutes of use or both, on a daily, weekly or monthly cycle from a start
 > day the owner chooses, counted from pf's states once a minute; the host - or every address of the user or
 > the group - blocked at the limit until its cycle starts again, and an alert through os-netreport near the
@@ -85,9 +86,9 @@ Time and volume quotas per host, and per user and group with os-useridentity, fr
   gives. The plugin leaves each as a JSON file in `/var/db/os-quota/alerts`, in the form
   os-netreport takes from os-xgs-npu; os-netreport's alert layer sends it by mail, a webhook or ntfy, with
   its "Alerts from other XGS plugins" on, and removes it. Without os-netreport nothing is written, and the
-  page says so. os-netreport reads these files from the release that adds them to its alert layer - not
-  released yet; an older one does not. At most 100 such files are kept, none for more than a day, so an
-  os-netreport that does not read them fills nothing;
+  page says so. os-netreport reads these files from the release that adds them to its alert layer - ~~not
+  released yet~~ 1.0.9 (2026-12-01); an older one does not. At most 100 such files are kept, none for
+  more than a day, so an os-netreport that does not read them fills nothing;
 - **the count** - once a minute, from cron, from pf's states (below), every byte of the host's
   connections: to and from the firewall itself too, so a proxy on it hides nothing, and what the
   coprocessor forwards where os-xgs-npu gives pf its counts;
@@ -497,8 +498,9 @@ Not tested: what Not yet, and why lists (above).
 
 ## Installation
 
-It is not in the OPNsense plugin repository, so there is no `pkg install os-quota`, and there is no
-release yet.
+It is not in the OPNsense plugin repository, so there is no `pkg install os-quota`. ~~There is no
+release yet.~~ Its releases, each with its package, are under
+[Releases](https://github.com/AbdelmonemAwad/os-quota/releases).
 
 **From a checkout** of this repository, on the firewall, as root:
 
@@ -518,7 +520,7 @@ takes `quota_over` out of Firewall: Aliases and XGS: Settings' cut list (switche
 or a setting still names it), removes its files and its counts, and takes the table out of pf. The
 settings stay in config.xml.
 
-**From a package**, once there is a release: `tools/make-package.sh` builds it on a firewall, and
+**From a package**, ~~once there is a release~~ attached to each release: `tools/make-package.sh` builds it on a firewall, and
 `release.yml` in a FreeBSD virtual machine for each release, as os-blocklists does.
 
 ## Updates
