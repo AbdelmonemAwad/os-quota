@@ -30,19 +30,16 @@
 
 Time and volume quotas per host, and per user and group with os-useridentity, from pf's counters, which include the connections the coprocessor forwards, started again on a cycle from the day the owner chooses, enforced by a block at the limit, with an alert before it through os-netreport.
 
-> ~~**Planned - nothing here runs yet.** This repository was opened on 2026-11-16 to hold
-> Quotas as a plugin of its own. No code has been written or moved into it, and there is no
-> release.~~
->
-> ~~**Written, not released (2026-11-20).**~~ **1.0.0, the first release (2026-11-20), carried a host's quota;
-> 1.0.1 (2026-12-01) added users and groups, start days and alerts.** A quota for each host named, or for a user or a group of
-> os-useridentity, by volume, by minutes of use or both, on a daily, weekly or monthly cycle from a start
-> day the owner chooses, counted from pf's states once a minute; the host - or every address of the user or
-> the group - blocked at the limit until its cycle starts again, and an alert through os-netreport near the
-> limit and over it. Off by default. The first part, a host's quota, ran in the lab on the second XGS 3300,
-> the XGS 136 and a plain OPNsense on 2026-11-20; the second - users and groups, start days, alerts - ran
-> on the second XGS 3300 and the XGS 136 on 2026-11-22, 2026-11-29 and 2026-11-30, not yet on a plain
-> OPNsense: what was run is under [What is tested](#what-is-tested).
+> **1.0.0, the first release (2026-11-20), carried a host's quota; 1.0.1 (2026-12-01) added users and
+> groups, start days and alerts; 1.0.2, the latest (2026-12-20), changed comments and usage lines only:
+> every source file names where it comes from.** A quota for each host named, or for a user or a group
+> of os-useridentity, by volume, by minutes of use or both, on a daily, weekly or monthly cycle from a
+> start day the owner chooses, counted from pf's states once a minute; the host - or every address of
+> the user or the group - blocked at the limit until its cycle starts again, and an alert through
+> os-netreport near the limit and over it. Off by default. The first part, a host's quota, ran in the
+> lab on the second XGS 3300, the XGS 136 and a plain OPNsense on 2026-11-20; the second - users and
+> groups, start days, alerts - ran on the second XGS 3300 and the XGS 136 on 2026-11-22, 2026-11-29 and
+> 2026-11-30, not yet on a plain OPNsense: what was run is under [What is tested](#what-is-tested).
 
 <p align="center"><b>Contents:</b> <a href="#what-it-does">What it does</a> &middot; <a href="#how-a-host-is-counted">How a host is counted</a> &middot; <a href="#what-it-does-not-do">What it does not do</a> &middot; <a href="#not-yet-and-why">Not yet, and why</a> &middot; <a href="#what-is-tested">What is tested</a> &middot; <a href="#installation">Installation</a> &middot; <a href="#updates">Updates</a> &middot; <a href="#where-it-fits">Where it fits</a> &middot; <a href="#licence">Licence</a></p>
 
@@ -78,7 +75,7 @@ Time and volume quotas per host, and per user and group with os-useridentity, fr
   address is counted for the user its table held it for at the read: what it moved since the last read
   goes to that user, so the count is as right as os-useridentity's map. A shared address - a terminal
   server's, or the devices behind a router - is one user's at a time, the last logon's, and all it moves
-  is counted for him and blocked with him. A user or a group switched off in
+  is counted for that user and blocked with that user. A user or a group switched off in
   os-useridentity, or os-useridentity off, has no address and is neither counted nor blocked; one taken out
   of it is said on the quota's row. Without os-useridentity the page says a user's or a group's quota counts
   nothing;
@@ -89,8 +86,8 @@ Time and volume quotas per host, and per user and group with os-useridentity, fr
   gives. The plugin leaves each as a JSON file in `/var/db/os-quota/alerts`, in the form
   os-netreport takes from os-xgs-npu; os-netreport's alert layer sends it by mail, a webhook or ntfy, with
   its "Alerts from other XGS plugins" on, and removes it. Without os-netreport nothing is written, and the
-  page says so. os-netreport reads these files from the release that adds them to its alert layer - ~~not
-  released yet~~ 1.0.9 (2026-12-01); an older one does not. At most 100 such files are kept, none for
+  page says so. os-netreport reads these files from the release that adds them to its alert layer - 1.0.9
+  (2026-12-01); an older one does not. At most 100 such files are kept, none for
   more than a day, so an os-netreport that does not read them fills nothing;
 - **the count** - once a minute, from cron, from pf's states (below), every byte of the host's
   connections: to and from the firewall itself too, so a proxy on it hides nothing, and what the
@@ -98,7 +95,7 @@ Time and volume quotas per host, and per user and group with os-useridentity, fr
 - **minutes of use** - a minute of the clock in which the host moved more than **Minute of use above**,
   in Settings, both ways together: empty unless the owner types a value, and empty is the plugin's own,
   **100 KB, a provisional value** (below). 0 makes any byte a minute of use. A user's minute is what all
-  his addresses moved together, as a host's is; a group's is a minute in which one of its addresses moved
+  their addresses moved together, as a host's is; a group's is a minute in which one of its addresses moved
   more than that, so the background of many idle members does not add up to a minute of use;
 - **the block** - a host over a quota goes into the pf table `quota_over`, an alias of type External in
   Firewall: Aliases that the plugin makes, and rules the plugin registers - never among the owner's in
@@ -113,7 +110,7 @@ Time and volume quotas per host, and per user and group with os-useridentity, fr
   controller, and the block takes only the first tag. DNS and the web GUI are left out of the block, not
   let through: OPNsense's anti-lockout rule and
   the owner's own rules decide them as they did before the host went over, so a quota locks nobody out -
-  the owner on his own PC among them - and lets nobody in where the owner's rules keep a network away
+  the owner on their own PC among them - and lets nobody in where the owner's rules keep a network away
   from the firewall. Every rule is a block. The host keeps its address: OPNsense's own DHCP and IPv6
   neighbour rules come first;
 - **the cut** - a block stops new connections only, so the read that blocks a host cuts the connections it
@@ -128,7 +125,7 @@ Time and volume quotas per host, and per user and group with os-useridentity, fr
   on the coprocessor kept its frames there. Where os-xgs-npu is installed, `quota_over` is also put in XGS:
   Settings' "Cut open connections when listed", whose next minute finds nothing of the host's left to cut.
   It is put there once, and the plugin keeps a record of it: one the owner takes out stays out, the plugin
-  then cuts nothing either - his choice - and the page says the host keeps what it has open. While
+  then cuts nothing either - their choice - and the page says the host keeps what it has open. While
   `quota_over` is not in the list yet (os-xgs-npu installed since the last Apply), the plugin cuts all the
   same, and the page says so. The first read after a pause - the plugin on again, a CARP backup become
   master - cuts every blocked host's connections: what it opened while nothing blocked it, or what pfsync
@@ -212,7 +209,7 @@ nobody uses it - and that has not been taken: phase 0's machine had no way out, 
 half hour. Until it is, the plugin's own value is 100 KB, a first value of this build. It is one setting,
 left empty unless the owner types a value, and empty is the plugin's own value, which is never written
 into config.xml: the release that takes the measured value changes it on every firewall where it is
-empty, and an owner's own value stays his.
+empty, and an owner's own value stays theirs.
 
 ## What it does not do
 
@@ -256,14 +253,15 @@ empty, and an owner's own value stays his.
 - **an alert in the GUI's language** - its subject and text are written in English, as os-xgs-npu's are;
   os-netreport sends them as they are.
 - **a quota for each member of a group** - a group's quota is shared by its members; a row for each user
-  gives each one his own.
+  gives each one their own.
 - **IPv6 in hardware** - counted as IPv4 is by the code; phase 0's lab had no IPv6 to measure it with.
 - **the page in a browser** - not opened yet, in either theme or language: its data was read through
   `configctl quota status`, the page API's own backend.
 
 ## What is tested
 
-On 2026-11-30, from this branch, away from an appliance - the checks, run under Python 3.14 and PHP 8.5:
+From main, away from an appliance (last run in the repository's checks on 2026-12-21, at 5ad7eba) - the
+checks, run under Python 3.14 and PHP 8.5:
 
 - **pf's states** - `tools/test-states.py`, 33 checks, on `tools/fixtures/states-26.7.txt`, laid out as
   phase 0's capture on the second XGS 3300 with every address a documentation one: each first line's
@@ -361,8 +359,9 @@ On 2026-11-30, from this branch, away from an appliance - the checks, run under 
 - **the strings** - `tools/check-strings.py`: each of the 120 strings the GUI shows is in `source.json`;
   all 120 have their Arabic in opnsense-arabic's main;
 - **the rest** - every installed file removed by the uninstaller (`tools/check-uninstall.sh`), `php -l`,
-  `py_compile` and pyflakes, `sh -n`, XML and JSON, nothing private, no Arabic in the code, the copyright
-  line; and, by hand, the page kit (kit).
+  `py_compile` and pyflakes, `sh -n`, XML and JSON, nothing private, no Arabic in the code, every source
+  file's SPDX, copyright and origin lines, `contract.json` against OPNsense's core; and, by hand, the page
+  kit (kit).
 
 In the lab, on OPNsense 26.7.9_1 - 26.7.10p1 for the run across midnight on the second XGS 3300
 (below) - with os-xgs-npu installed, each install the owner's way - the tree piped
@@ -383,8 +382,9 @@ refresh; the cost of a read. On the second XGS 3300 also a port forward and a MA
 and the second XGS 3300 the hand-back from hardware, and on the plain OPNsense a MAC quota, the owner's own
 alias of that name, a clock a day ahead and back, and a daily cycle across midnight with its clock set.
 
-The second part, on 2026-11-22, the second XGS 3300 (from 0332bf0, then ae1f6ef) and the XGS 136 (from
-f91f7e6, then 0332bf0), the same points on both:
+The second part, on 2026-11-22, the second XGS 3300 and the XGS 136, from the branch of
+[#2](https://github.com/AbdelmonemAwad/os-quota/pull/2) as it stood that day, with the two fixes below
+as they were made - the same points on both:
 
 - **a host's quota** - over at the read, its open connections cut, DNS and the GUI kept, the other client
   untouched; a Reset; Near the limit at 89 % with its alert file; a time quota with a 100 KB threshold; a
@@ -404,11 +404,10 @@ f91f7e6, then 0332bf0), the same points on both:
   an install over a running one keeping settings and counts on the XGS 136;
 - **the removal** with a host blocked - rc 0, no package changed, no file, table, rule or alias left,
   quota_over off the cut list, the host passing again;
-- two faults found and fixed there: an Apply with Quotas off left the empty table in pf (fixed in
-  ae1f6ef: the Apply then said the table was gone, in 23 s), and the last read froze while no quota had an
-  address (fixed in 0332bf0).
+- two faults found and fixed there: an Apply with Quotas off left the empty table in pf (fixed: the Apply
+  then said the table was gone, in 23 s), and the last read froze while no quota had an address (fixed).
 
-The second part on 2026-11-29, from 23d9055 (the code of ae1f6ef, with os-netreport's quota-alerts
+The second part on 2026-11-29, from 23d9055 (the code of those fixes, with os-netreport's quota-alerts
 2afbae3 installed for the alerts):
 
 - **the alerts sent**, by os-netreport's webhook to a receiver on each box, a user's 10 MB quota with Near
@@ -501,9 +500,8 @@ Not tested: what Not yet, and why lists (above).
 
 ## Installation
 
-It is not in the OPNsense plugin repository, so there is no `pkg install os-quota`. ~~There is no
-release yet.~~ Its releases, each with its package, are under
-[Releases](https://github.com/AbdelmonemAwad/os-quota/releases).
+It is not in the OPNsense plugin repository, so there is no `pkg install os-quota`. Its releases, each
+with its package, are under [Releases](https://github.com/AbdelmonemAwad/os-quota/releases).
 
 **From a checkout** of this repository, on the firewall, as root:
 
@@ -523,7 +521,7 @@ takes `quota_over` out of Firewall: Aliases and XGS: Settings' cut list (switche
 or a setting still names it), removes its files and its counts, and takes the table out of pf. The
 settings stay in config.xml.
 
-**From a package**, ~~once there is a release~~ attached to each release: `tools/make-package.sh` builds it on a firewall, and
+**From a package**, attached to each release: `tools/make-package.sh` builds it on a firewall, and
 `release.yml` in a FreeBSD virtual machine for each release, as os-blocklists does.
 
 ## Updates
