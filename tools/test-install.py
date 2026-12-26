@@ -13,8 +13,8 @@ temporary root.
 
 As os-useridentity's test: the scripts are run with sh from a copy of the repository in which their
 absolute paths are moved into the temporary root - /usr/local, /var/db/os-quota, PHP's /var/lib/php/tmp,
-the caches in /tmp, /conf/config.xml, /sbin/pfctl, /bin/pkill - and stand-ins answer for what only a
-firewall has: service, configctl, pfctl and pkill, each writing down how it was called (pkill kills
+the caches in /tmp, /conf/config.xml, /sbin/pfctl, /bin/pkill, /usr/sbin/daemon - and stand-ins answer for what only a
+firewall has: service, configctl, pfctl, pkill and daemon, each writing down how it was called (pkill kills
 nothing here, and writes down what of the plugin was there when it was called: the minute's cron line,
 the boot's hook, the scripts, the state). Two things FreeBSD does otherwise are bridged in the copy: BSD's `cp -R dir/` copies what
 dir holds, written `dir/.` for GNU's cp; BSD's `mktemp -t prefix` takes a prefix, which a stand-in gives
@@ -94,7 +94,7 @@ class Box:
             text = open(path, encoding='utf-8').read()
             # a path where one starts, not one inside another (/var/lib/php/tmp/ holds /tmp/ too)
             text = re.sub(r'(?<![\w/.-])(/usr/local/|/var/lib/php/tmp/|/tmp/opnsense_|/sbin/pfctl|/var/db/os-quota|'
-                          r'/conf/config\.xml|/bin/pkill)', lambda m: self.fake + m.group(1), text)
+                          r'/conf/config\.xml|/bin/pkill|/usr/sbin/daemon\b)', lambda m: self.fake + m.group(1), text)
             text = text.replace('cp -R "${HERE}/src/" ', 'cp -R "${HERE}/src/." ')
             with open(path, 'w', encoding='utf-8', newline='\n') as handle:
                 handle.write(text)
@@ -114,6 +114,7 @@ class Box:
             ('cron', '/usr/local/etc/cron.d/quota'), ('boot', BOOT), ('scripts', '/usr/local/opnsense/scripts/quota/account.py'),
             ('state', STATE)))
         self.write(self.fake + '/bin/pkill', '#!/bin/sh\necho "pkill $* %s" >> %s\nexit 1\n' % (there, log), 0o755)
+        self.write(self.fake + '/usr/sbin/daemon', '#!/bin/sh\necho "daemon $*" >> %s\n' % log, 0o755)
         os.makedirs(self.fake + '/conf')
         self.config(OFF)
 
@@ -233,8 +234,9 @@ with tempfile.TemporaryDirectory() as tmp:
     check('install.sh: every file of src/ laid down, and nothing else', laid, source_files())
     check('install.sh: the menu file placed, the caches cleared', (box.read(MENU), [c for c in CACHES if os.path.exists(box.fake + c)]),
           (menu_own, []))
-    check('install.sh, off: the table emptied, the alias, the filter, cron, the table taken out of pf',
-          box.called('configctl') + box.called('service'), APPLY_OFF + ['service configd restart'])
+    check('install.sh, off: the table emptied, the alias, the filter, cron, the table taken out of pf; the self-check started',
+          box.called('configctl') + box.called('service') + box.called('daemon'),
+          APPLY_OFF + ['service configd restart', 'daemon -f %s/usr/local/opnsense/scripts/quota/selfcheck.py --after install --wait' % box.fake])
     check('install.sh: the modes', [box.mode(p) for p in (
         '/usr/local/opnsense/scripts/quota/account.py', '/usr/local/opnsense/scripts/quota/aliases.php',
         '/usr/local/opnsense/scripts/quota/place-menu.sh', BOOT, HOOK, '/usr/local/etc/cron.d/quota',
@@ -271,6 +273,9 @@ with tempfile.TemporaryDirectory() as tmp:
     box.forget()
     rc, out = box.run('install/uninstall.sh')
     calls = box.called()
+    check('uninstall.sh: a self-check still running stopped first, while everything is there (the self-check kit\'s block)',
+          calls[:1], ['pkill -f %s/usr/local/opnsense/scripts/[q]uota/selfcheck cron=yes boot=yes scripts=yes state=yes' % box.fake])
+    calls = calls[1:]
     check('uninstall.sh: cron\'s line and the boot\'s hook gone first, then a read in progress ended, the table emptied '
           'for the removal - its hand-back from hardware done once - and the alias taken out while the hook is there',
           calls[:3], ['pkill -f %s/usr/local/opnsense/scripts/[q]uota/ cron=no boot=no scripts=yes state=yes' % box.fake,

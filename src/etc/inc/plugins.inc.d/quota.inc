@@ -299,6 +299,7 @@ function quota_firewall($fw)
             quota_block($fw, $family, ['to' => '<quota_over>'], 'to a host over its quota');
         }
     } catch (\Throwable $e) {
+        $GLOBALS['quota_selfcheck_error'] = $e->getMessage();   /* the self-check's dry run fails on it */
         syslog(LOG_ERR, 'quota: the block rules were left out: ' . $e->getMessage());
     }
 

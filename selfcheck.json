@@ -1,0 +1,51 @@
+{
+ "selfcheck": 1,
+ "plugin": "os-quota",
+ "scripts": "quota",
+ "tag": "quota",
+ "title": "Quotas",
+ "location": "/ui/quota",
+ "status": "QuotaSelfCheck",
+ "parts": {
+  "block": {
+   "name": "the quota blocks",
+   "label": "Quota blocks",
+   "warn": true,
+   "off": "Nothing is switched off: hosts are counted, blocked and cut as before.",
+   "looks": "The block rules as OPNsense's own classes write them (each still a block that matches quota_over, and quick where it was given so), pf's states read as the count and the cut read them, and the firewall classes and configd actions the blocks use."
+  }
+ },
+ "contract": {
+  "classes:OPNsense\\Firewall\\Plugin": "block",
+  "classes:OPNsense\\Firewall\\Alias": "block",
+  "configd:filter reload skip_alias": "block"
+ },
+ "skip": [
+  "files:/usr/local/opnsense/mvc/app/views/layout_partials/base_dialog.volt",
+  "files:/usr/local/opnsense/mvc/app/views/layout_partials/base_form.volt"
+ ],
+ "firewall": {
+  "part": "block",
+  "marker": "Quotas: ",
+  "function": "quota_firewall",
+  "samples": [
+   {"prio": 1, "conf": {"ipprotocol": "inet", "direction": "in", "type": "block", "quick": true, "from": "<quota_over>", "to": "(self)", "to_not": true, "descr": "Quotas: self-check sample, past the firewall"}},
+   {"prio": 1, "conf": {"ipprotocol": "inet6", "direction": "in", "type": "block", "quick": true, "from": "<quota_over>", "to": "(self)", "protocol": "tcp", "to_port": "1:52", "descr": "Quotas: self-check sample, to the firewall"}},
+   {"prio": 1, "conf": {"ipprotocol": "inet", "direction": "in", "type": "block", "quick": false, "from": "<quota_over>", "to": "(self)", "to_not": true, "tag": "QUOTA_OVER", "descr": "Quotas: self-check sample, a mark"}},
+   {"prio": 1, "conf": {"ipprotocol": "inet", "direction": "in", "type": "block", "quick": true, "from": "<quota_over>", "to": "(self)", "to_not": true, "tagged": "QUOTA_OVER", "descr": "Quotas: self-check sample, the marked"}},
+   {"prio": 1, "conf": {"ipprotocol": "inet", "direction": "in", "type": "block", "quick": true, "to": "<quota_over>", "descr": "Quotas: self-check sample, to it"}}
+  ]
+ },
+ "own": [
+  "src/etc/inc/plugins.inc.d/quota.inc",
+  "src/etc/cron.d/quota",
+  "src/etc/rc.syshook.d/start/70-quota",
+  "src/opnsense/scripts/quota/cycles.py",
+  "src/opnsense/scripts/quota/enforce.py",
+  "src/opnsense/scripts/quota/hosts.py",
+  "src/opnsense/scripts/quota/settings.py",
+  "src/opnsense/scripts/quota/states.py"
+ ],
+ "warnings": "Also looked at, each a warning in the system log that switches nothing off: the programs its cron entries, its\nconfigd actions and its boot hooks run - each there and executable, with the interpreter its first line names\n(`own-commands`) - and its own files: the firewall hook, the minute's cron entry, the boot's hook and the\nmodules the minute's read imports (`own-files`).",
+ "models": ["OPNsense\\Quota\\Quota"]
+}
