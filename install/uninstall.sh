@@ -16,6 +16,17 @@
 # files, its state in /var/db/os-quota (the counts with it, and any alert os-netreport has not sent yet),
 # and the table taken out of pf. Kept: the settings in config.xml.
 
+# selfcheck: begin - written by os-xgs-npu's tools/selfcheck/generate.py from selfcheck.json
+# The self-check (selfcheck.py): a run still going stopped, and its hooks, its hourly look and its line in
+# OPNsense's status removed by their own names. The bracket keeps the pattern from matching a shell that
+# carries this text.
+/bin/pkill -f '/usr/local/opnsense/scripts/[q]uota/selfcheck' 2> /dev/null || true
+rm -f /usr/local/etc/rc.syshook.d/start/50-quota-selfcheck \
+    /usr/local/etc/rc.syshook.d/update/50-quota-selfcheck \
+    /usr/local/etc/cron.d/quota-selfcheck \
+    /usr/local/opnsense/mvc/app/library/OPNsense/System/Status/QuotaSelfCheckStatus.php
+# selfcheck: end
+
 # The minute's run and the boot's read first, so that neither starts a read while the plugin goes - cron
 # reads its files again at the next minute - then a read in progress, then the table and the alias, while
 # the files that empty and remove them are there. The brackets keep the pattern from matching a shell that

@@ -1,0 +1,605 @@
+{
+ "rules": [
+  {
+   "conf": {
+    "#priority": 1,
+    "descr": "Quotas: a host over its quota, past the firewall (a mark, not quick)",
+    "direction": "in",
+    "from": "<quota_over>",
+    "ipprotocol": "inet",
+    "label": "d0d5435e09295d73ee222798e0b47a40",
+    "quick": false,
+    "tag": "QUOTA_OVER",
+    "to": "(self)",
+    "to_not": true,
+    "type": "block"
+   },
+   "text": "#debug:Gateway not allowed for block rules\nblock in inet from {<quota_over>} to {!(self)} tag QUOTA_OVER label \"d0d5435e09295d73ee222798e0b47a40\" # Quotas: a host over its quota, past the firewall (a mark, not quick)\n"
+  },
+  {
+   "conf": {
+    "#priority": 1,
+    "descr": "Quotas: a host over its quota, to a domain controller of User Identity: the owner's rules decide",
+    "direction": "in",
+    "from": "<quota_over>",
+    "ipprotocol": "inet",
+    "label": "d3b811d09a546041937eb9dc84190c4b",
+    "quick": false,
+    "tag": "QUOTA_LOGON",
+    "to": "192.0.2.53",
+    "type": "block"
+   },
+   "text": "#debug:Gateway not allowed for block rules\nblock in inet from {<quota_over>} to {192.0.2.53} tag QUOTA_LOGON label \"d3b811d09a546041937eb9dc84190c4b\" # Quotas: a host over its quota, to a domain controller of User Identity: the owner's rules decide\n"
+  },
+  {
+   "conf": {
+    "#priority": 1,
+    "descr": "Quotas: a host over its quota",
+    "direction": "in",
+    "from": "<quota_over>",
+    "ipprotocol": "inet",
+    "label": "8641b61d9bfa0b05d3f73a92823c306f",
+    "quick": true,
+    "tagged": "QUOTA_OVER",
+    "to": "(self)",
+    "to_not": true,
+    "type": "block"
+   },
+   "text": "#debug:Gateway not allowed for block rules\nblock in quick inet from {<quota_over>} to {!(self)} tagged QUOTA_OVER label \"8641b61d9bfa0b05d3f73a92823c306f\" # Quotas: a host over its quota\n"
+  },
+  {
+   "conf": {
+    "#priority": 1,
+    "descr": "Quotas: a host over its quota, to the firewall but DNS and the web GUI",
+    "direction": "in",
+    "from": "<quota_over>",
+    "ipprotocol": "inet",
+    "label": "c8262b140b5b0aa3f381e967830cbd74",
+    "protocol": "tcp",
+    "quick": true,
+    "to": "(self)",
+    "to_port": "1:52",
+    "type": "block"
+   },
+   "text": "#debug:Gateway not allowed for block rules\nblock in quick inet proto tcp from {<quota_over>} to {(self)} port {1:52} label \"c8262b140b5b0aa3f381e967830cbd74\" # Quotas: a host over its quota, to the firewall but DNS and the web GUI\n"
+  },
+  {
+   "conf": {
+    "#priority": 1,
+    "descr": "Quotas: a host over its quota, to the firewall but DNS and the web GUI",
+    "direction": "in",
+    "from": "<quota_over>",
+    "ipprotocol": "inet",
+    "label": "dea82072facb41a255270abbb430cd28",
+    "protocol": "tcp",
+    "quick": true,
+    "to": "(self)",
+    "to_port": "54:79",
+    "type": "block"
+   },
+   "text": "#debug:Gateway not allowed for block rules\nblock in quick inet proto tcp from {<quota_over>} to {(self)} port {54:79} label \"dea82072facb41a255270abbb430cd28\" # Quotas: a host over its quota, to the firewall but DNS and the web GUI\n"
+  },
+  {
+   "conf": {
+    "#priority": 1,
+    "descr": "Quotas: a host over its quota, to the firewall but DNS and the web GUI",
+    "direction": "in",
+    "from": "<quota_over>",
+    "ipprotocol": "inet",
+    "label": "881d86dd8b2fce2e5faa40aa0a9f3dfd",
+    "protocol": "tcp",
+    "quick": true,
+    "to": "(self)",
+    "to_port": "81:442",
+    "type": "block"
+   },
+   "text": "#debug:Gateway not allowed for block rules\nblock in quick inet proto tcp from {<quota_over>} to {(self)} port {81:442} label \"881d86dd8b2fce2e5faa40aa0a9f3dfd\" # Quotas: a host over its quota, to the firewall but DNS and the web GUI\n"
+  },
+  {
+   "conf": {
+    "#priority": 1,
+    "descr": "Quotas: a host over its quota, to the firewall but DNS and the web GUI",
+    "direction": "in",
+    "from": "<quota_over>",
+    "ipprotocol": "inet",
+    "label": "41ff4201f49936f188a344b07930b114",
+    "protocol": "tcp",
+    "quick": true,
+    "to": "(self)",
+    "to_port": "444:7999",
+    "type": "block"
+   },
+   "text": "#debug:Gateway not allowed for block rules\nblock in quick inet proto tcp from {<quota_over>} to {(self)} port {444:7999} label \"41ff4201f49936f188a344b07930b114\" # Quotas: a host over its quota, to the firewall but DNS and the web GUI\n"
+  },
+  {
+   "conf": {
+    "#priority": 1,
+    "descr": "Quotas: a host over its quota, to the firewall but DNS and the web GUI",
+    "direction": "in",
+    "from": "<quota_over>",
+    "ipprotocol": "inet",
+    "label": "2236053c0163c75a7fc22439c916cef3",
+    "protocol": "tcp",
+    "quick": true,
+    "to": "(self)",
+    "to_port": "8001:8999",
+    "type": "block"
+   },
+   "text": "#debug:Gateway not allowed for block rules\nblock in quick inet proto tcp from {<quota_over>} to {(self)} port {8001:8999} label \"2236053c0163c75a7fc22439c916cef3\" # Quotas: a host over its quota, to the firewall but DNS and the web GUI\n"
+  },
+  {
+   "conf": {
+    "#priority": 1,
+    "descr": "Quotas: a host over its quota, to the firewall but DNS and the web GUI",
+    "direction": "in",
+    "from": "<quota_over>",
+    "ipprotocol": "inet",
+    "label": "d609b7746d9d704be152cb936d27e38a",
+    "protocol": "tcp",
+    "quick": true,
+    "to": "(self)",
+    "to_port": "9001:65535",
+    "type": "block"
+   },
+   "text": "#debug:Gateway not allowed for block rules\nblock in quick inet proto tcp from {<quota_over>} to {(self)} port {9001:65535} label \"d609b7746d9d704be152cb936d27e38a\" # Quotas: a host over its quota, to the firewall but DNS and the web GUI\n"
+  },
+  {
+   "conf": {
+    "#priority": 1,
+    "descr": "Quotas: a host over its quota, to the firewall but DNS",
+    "direction": "in",
+    "from": "<quota_over>",
+    "ipprotocol": "inet",
+    "label": "42e88ee81545ffcaa7948c58cf768a7e",
+    "protocol": "udp",
+    "quick": true,
+    "to": "(self)",
+    "to_port": "1:52",
+    "type": "block"
+   },
+   "text": "#debug:Gateway not allowed for block rules\nblock in quick inet proto udp from {<quota_over>} to {(self)} port {1:52} label \"42e88ee81545ffcaa7948c58cf768a7e\" # Quotas: a host over its quota, to the firewall but DNS\n"
+  },
+  {
+   "conf": {
+    "#priority": 1,
+    "descr": "Quotas: a host over its quota, to the firewall but DNS",
+    "direction": "in",
+    "from": "<quota_over>",
+    "ipprotocol": "inet",
+    "label": "089ad2e40929ca8882c2ede9ac7599e1",
+    "protocol": "udp",
+    "quick": true,
+    "to": "(self)",
+    "to_port": "54:65535",
+    "type": "block"
+   },
+   "text": "#debug:Gateway not allowed for block rules\nblock in quick inet proto udp from {<quota_over>} to {(self)} port {54:65535} label \"089ad2e40929ca8882c2ede9ac7599e1\" # Quotas: a host over its quota, to the firewall but DNS\n"
+  },
+  {
+   "conf": {
+    "#priority": 1,
+    "descr": "Quotas: a host over its quota, to the firewall",
+    "direction": "in",
+    "from": "<quota_over>",
+    "ipprotocol": "inet",
+    "label": "5dc56957e213605ba98a5d138a990ec1",
+    "protocol": "icmp",
+    "quick": true,
+    "to": "(self)",
+    "type": "block"
+   },
+   "text": "#debug:Gateway not allowed for block rules\nblock in quick inet proto icmp from {<quota_over>} to {(self)} label \"5dc56957e213605ba98a5d138a990ec1\" # Quotas: a host over its quota, to the firewall\n"
+  },
+  {
+   "conf": {
+    "#priority": 1,
+    "descr": "Quotas: a host over its quota, to the firewall",
+    "direction": "in",
+    "from": "<quota_over>",
+    "ipprotocol": "inet",
+    "label": "ed08945d321d22719a28b491daae2bc8",
+    "protocol": "4",
+    "quick": true,
+    "to": "(self)",
+    "type": "block"
+   },
+   "text": "#debug:Gateway not allowed for block rules\nblock in quick inet proto 4 from {<quota_over>} to {(self)} label \"ed08945d321d22719a28b491daae2bc8\" # Quotas: a host over its quota, to the firewall\n"
+  },
+  {
+   "conf": {
+    "#priority": 1,
+    "descr": "Quotas: a host over its quota, to the firewall",
+    "direction": "in",
+    "from": "<quota_over>",
+    "ipprotocol": "inet",
+    "label": "8ddbeea3aef5ab8af58546af96c8d0b8",
+    "protocol": "41",
+    "quick": true,
+    "to": "(self)",
+    "type": "block"
+   },
+   "text": "#debug:Gateway not allowed for block rules\nblock in quick inet proto 41 from {<quota_over>} to {(self)} label \"8ddbeea3aef5ab8af58546af96c8d0b8\" # Quotas: a host over its quota, to the firewall\n"
+  },
+  {
+   "conf": {
+    "#priority": 1,
+    "descr": "Quotas: a host over its quota, to the firewall",
+    "direction": "in",
+    "from": "<quota_over>",
+    "ipprotocol": "inet",
+    "label": "6b6505139e7cc3df477015bcb24f5643",
+    "protocol": "47",
+    "quick": true,
+    "to": "(self)",
+    "type": "block"
+   },
+   "text": "#debug:Gateway not allowed for block rules\nblock in quick inet proto 47 from {<quota_over>} to {(self)} label \"6b6505139e7cc3df477015bcb24f5643\" # Quotas: a host over its quota, to the firewall\n"
+  },
+  {
+   "conf": {
+    "#priority": 1,
+    "descr": "Quotas: a host over its quota, to the firewall",
+    "direction": "in",
+    "from": "<quota_over>",
+    "ipprotocol": "inet",
+    "label": "547a86fc37d09c5f8ad39cb08db4e1d1",
+    "protocol": "50",
+    "quick": true,
+    "to": "(self)",
+    "type": "block"
+   },
+   "text": "#debug:Gateway not allowed for block rules\nblock in quick inet proto 50 from {<quota_over>} to {(self)} label \"547a86fc37d09c5f8ad39cb08db4e1d1\" # Quotas: a host over its quota, to the firewall\n"
+  },
+  {
+   "conf": {
+    "#priority": 1,
+    "descr": "Quotas: a host over its quota, to the firewall",
+    "direction": "in",
+    "from": "<quota_over>",
+    "ipprotocol": "inet",
+    "label": "4851c535cfac0423ac8b8653ec4fde50",
+    "protocol": "51",
+    "quick": true,
+    "to": "(self)",
+    "type": "block"
+   },
+   "text": "#debug:Gateway not allowed for block rules\nblock in quick inet proto 51 from {<quota_over>} to {(self)} label \"4851c535cfac0423ac8b8653ec4fde50\" # Quotas: a host over its quota, to the firewall\n"
+  },
+  {
+   "conf": {
+    "#priority": 1,
+    "descr": "Quotas: to a host over its quota",
+    "direction": "in",
+    "ipprotocol": "inet",
+    "label": "c2b4c1a82d78bb3b0b794778408fdb31",
+    "quick": true,
+    "to": "<quota_over>",
+    "type": "block"
+   },
+   "text": "#debug:Gateway not allowed for block rules\nblock in quick inet from {any} to {<quota_over>} label \"c2b4c1a82d78bb3b0b794778408fdb31\" # Quotas: to a host over its quota\n"
+  },
+  {
+   "conf": {
+    "#priority": 1,
+    "descr": "Quotas: a host over its quota",
+    "direction": "in",
+    "from": "<quota_over>",
+    "ipprotocol": "inet6",
+    "label": "aa201c67fde95652a8bd10ee7e71603a",
+    "quick": true,
+    "to": "(self)",
+    "to_not": true,
+    "type": "block"
+   },
+   "text": "#debug:Gateway not allowed for block rules\nblock in quick inet6 from {<quota_over>} to {!(self)} label \"aa201c67fde95652a8bd10ee7e71603a\" # Quotas: a host over its quota\n"
+  },
+  {
+   "conf": {
+    "#priority": 1,
+    "descr": "Quotas: a host over its quota, to the firewall but DNS and the web GUI",
+    "direction": "in",
+    "from": "<quota_over>",
+    "ipprotocol": "inet6",
+    "label": "3023aa844532f2fa65148fe967e38a39",
+    "protocol": "tcp",
+    "quick": true,
+    "to": "(self)",
+    "to_port": "1:52",
+    "type": "block"
+   },
+   "text": "#debug:Gateway not allowed for block rules\nblock in quick inet6 proto tcp from {<quota_over>} to {(self)} port {1:52} label \"3023aa844532f2fa65148fe967e38a39\" # Quotas: a host over its quota, to the firewall but DNS and the web GUI\n"
+  },
+  {
+   "conf": {
+    "#priority": 1,
+    "descr": "Quotas: a host over its quota, to the firewall but DNS and the web GUI",
+    "direction": "in",
+    "from": "<quota_over>",
+    "ipprotocol": "inet6",
+    "label": "ce35c401cd57e61b3d62cb75cdddcbd1",
+    "protocol": "tcp",
+    "quick": true,
+    "to": "(self)",
+    "to_port": "54:79",
+    "type": "block"
+   },
+   "text": "#debug:Gateway not allowed for block rules\nblock in quick inet6 proto tcp from {<quota_over>} to {(self)} port {54:79} label \"ce35c401cd57e61b3d62cb75cdddcbd1\" # Quotas: a host over its quota, to the firewall but DNS and the web GUI\n"
+  },
+  {
+   "conf": {
+    "#priority": 1,
+    "descr": "Quotas: a host over its quota, to the firewall but DNS and the web GUI",
+    "direction": "in",
+    "from": "<quota_over>",
+    "ipprotocol": "inet6",
+    "label": "743bbbf7c58463f5a24cdbee568a8720",
+    "protocol": "tcp",
+    "quick": true,
+    "to": "(self)",
+    "to_port": "81:442",
+    "type": "block"
+   },
+   "text": "#debug:Gateway not allowed for block rules\nblock in quick inet6 proto tcp from {<quota_over>} to {(self)} port {81:442} label \"743bbbf7c58463f5a24cdbee568a8720\" # Quotas: a host over its quota, to the firewall but DNS and the web GUI\n"
+  },
+  {
+   "conf": {
+    "#priority": 1,
+    "descr": "Quotas: a host over its quota, to the firewall but DNS and the web GUI",
+    "direction": "in",
+    "from": "<quota_over>",
+    "ipprotocol": "inet6",
+    "label": "a160b5c6011d8362429759599e4124bd",
+    "protocol": "tcp",
+    "quick": true,
+    "to": "(self)",
+    "to_port": "444:7999",
+    "type": "block"
+   },
+   "text": "#debug:Gateway not allowed for block rules\nblock in quick inet6 proto tcp from {<quota_over>} to {(self)} port {444:7999} label \"a160b5c6011d8362429759599e4124bd\" # Quotas: a host over its quota, to the firewall but DNS and the web GUI\n"
+  },
+  {
+   "conf": {
+    "#priority": 1,
+    "descr": "Quotas: a host over its quota, to the firewall but DNS and the web GUI",
+    "direction": "in",
+    "from": "<quota_over>",
+    "ipprotocol": "inet6",
+    "label": "145de77d59502c7a806ddf7c72cb1035",
+    "protocol": "tcp",
+    "quick": true,
+    "to": "(self)",
+    "to_port": "8001:8999",
+    "type": "block"
+   },
+   "text": "#debug:Gateway not allowed for block rules\nblock in quick inet6 proto tcp from {<quota_over>} to {(self)} port {8001:8999} label \"145de77d59502c7a806ddf7c72cb1035\" # Quotas: a host over its quota, to the firewall but DNS and the web GUI\n"
+  },
+  {
+   "conf": {
+    "#priority": 1,
+    "descr": "Quotas: a host over its quota, to the firewall but DNS and the web GUI",
+    "direction": "in",
+    "from": "<quota_over>",
+    "ipprotocol": "inet6",
+    "label": "4141365fa95da7fae3ea23331236ad6a",
+    "protocol": "tcp",
+    "quick": true,
+    "to": "(self)",
+    "to_port": "9001:65535",
+    "type": "block"
+   },
+   "text": "#debug:Gateway not allowed for block rules\nblock in quick inet6 proto tcp from {<quota_over>} to {(self)} port {9001:65535} label \"4141365fa95da7fae3ea23331236ad6a\" # Quotas: a host over its quota, to the firewall but DNS and the web GUI\n"
+  },
+  {
+   "conf": {
+    "#priority": 1,
+    "descr": "Quotas: a host over its quota, to the firewall but DNS",
+    "direction": "in",
+    "from": "<quota_over>",
+    "ipprotocol": "inet6",
+    "label": "77a0ec119e61b142ee9cdd644d0f59cb",
+    "protocol": "udp",
+    "quick": true,
+    "to": "(self)",
+    "to_port": "1:52",
+    "type": "block"
+   },
+   "text": "#debug:Gateway not allowed for block rules\nblock in quick inet6 proto udp from {<quota_over>} to {(self)} port {1:52} label \"77a0ec119e61b142ee9cdd644d0f59cb\" # Quotas: a host over its quota, to the firewall but DNS\n"
+  },
+  {
+   "conf": {
+    "#priority": 1,
+    "descr": "Quotas: a host over its quota, to the firewall but DNS",
+    "direction": "in",
+    "from": "<quota_over>",
+    "ipprotocol": "inet6",
+    "label": "44927e30226cb87b8a76d2a28fecb7ae",
+    "protocol": "udp",
+    "quick": true,
+    "to": "(self)",
+    "to_port": "54:65535",
+    "type": "block"
+   },
+   "text": "#debug:Gateway not allowed for block rules\nblock in quick inet6 proto udp from {<quota_over>} to {(self)} port {54:65535} label \"44927e30226cb87b8a76d2a28fecb7ae\" # Quotas: a host over its quota, to the firewall but DNS\n"
+  },
+  {
+   "conf": {
+    "#priority": 1,
+    "descr": "Quotas: a host over its quota, to the firewall",
+    "direction": "in",
+    "from": "<quota_over>",
+    "ipprotocol": "inet6",
+    "label": "ea715192ab4c3e79e7ca0c2cf9aa249d",
+    "protocol": "ipv6-icmp",
+    "quick": true,
+    "to": "(self)",
+    "type": "block"
+   },
+   "text": "#debug:Gateway not allowed for block rules\nblock in quick inet6 proto ipv6-icmp from {<quota_over>} to {(self)} label \"ea715192ab4c3e79e7ca0c2cf9aa249d\" # Quotas: a host over its quota, to the firewall\n"
+  },
+  {
+   "conf": {
+    "#priority": 1,
+    "descr": "Quotas: a host over its quota, to the firewall",
+    "direction": "in",
+    "from": "<quota_over>",
+    "ipprotocol": "inet6",
+    "label": "1b5c78aa4609cec116b64d440fd9f659",
+    "protocol": "4",
+    "quick": true,
+    "to": "(self)",
+    "type": "block"
+   },
+   "text": "#debug:Gateway not allowed for block rules\nblock in quick inet6 proto 4 from {<quota_over>} to {(self)} label \"1b5c78aa4609cec116b64d440fd9f659\" # Quotas: a host over its quota, to the firewall\n"
+  },
+  {
+   "conf": {
+    "#priority": 1,
+    "descr": "Quotas: a host over its quota, to the firewall",
+    "direction": "in",
+    "from": "<quota_over>",
+    "ipprotocol": "inet6",
+    "label": "73006fd48da29b8a2b984d8953bc7090",
+    "protocol": "41",
+    "quick": true,
+    "to": "(self)",
+    "type": "block"
+   },
+   "text": "#debug:Gateway not allowed for block rules\nblock in quick inet6 proto 41 from {<quota_over>} to {(self)} label \"73006fd48da29b8a2b984d8953bc7090\" # Quotas: a host over its quota, to the firewall\n"
+  },
+  {
+   "conf": {
+    "#priority": 1,
+    "descr": "Quotas: a host over its quota, to the firewall",
+    "direction": "in",
+    "from": "<quota_over>",
+    "ipprotocol": "inet6",
+    "label": "8c715d1c1d40377419472485cb0b0641",
+    "protocol": "47",
+    "quick": true,
+    "to": "(self)",
+    "type": "block"
+   },
+   "text": "#debug:Gateway not allowed for block rules\nblock in quick inet6 proto 47 from {<quota_over>} to {(self)} label \"8c715d1c1d40377419472485cb0b0641\" # Quotas: a host over its quota, to the firewall\n"
+  },
+  {
+   "conf": {
+    "#priority": 1,
+    "descr": "Quotas: a host over its quota, to the firewall",
+    "direction": "in",
+    "from": "<quota_over>",
+    "ipprotocol": "inet6",
+    "label": "f80166795520c5dd5d12892c6932e331",
+    "protocol": "50",
+    "quick": true,
+    "to": "(self)",
+    "type": "block"
+   },
+   "text": "#debug:Gateway not allowed for block rules\nblock in quick inet6 proto 50 from {<quota_over>} to {(self)} label \"f80166795520c5dd5d12892c6932e331\" # Quotas: a host over its quota, to the firewall\n"
+  },
+  {
+   "conf": {
+    "#priority": 1,
+    "descr": "Quotas: a host over its quota, to the firewall",
+    "direction": "in",
+    "from": "<quota_over>",
+    "ipprotocol": "inet6",
+    "label": "0610b5c2b4fc91764ce6007d5a1ba3d4",
+    "protocol": "51",
+    "quick": true,
+    "to": "(self)",
+    "type": "block"
+   },
+   "text": "#debug:Gateway not allowed for block rules\nblock in quick inet6 proto 51 from {<quota_over>} to {(self)} label \"0610b5c2b4fc91764ce6007d5a1ba3d4\" # Quotas: a host over its quota, to the firewall\n"
+  },
+  {
+   "conf": {
+    "#priority": 1,
+    "descr": "Quotas: to a host over its quota",
+    "direction": "in",
+    "ipprotocol": "inet6",
+    "label": "cdbe948c383eeafc2d3519cf47cf806e",
+    "quick": true,
+    "to": "<quota_over>",
+    "type": "block"
+   },
+   "text": "#debug:Gateway not allowed for block rules\nblock in quick inet6 from {any} to {<quota_over>} label \"cdbe948c383eeafc2d3519cf47cf806e\" # Quotas: to a host over its quota\n"
+  },
+  {
+   "conf": {
+    "#priority": 1,
+    "descr": "Quotas: self-check sample, past the firewall",
+    "direction": "in",
+    "from": "<quota_over>",
+    "ipprotocol": "inet",
+    "label": "06dfcbe76b33f4b79bce300437b3324c",
+    "quick": true,
+    "to": "(self)",
+    "to_not": true,
+    "type": "block"
+   },
+   "text": "#debug:Gateway not allowed for block rules\nblock in quick inet from {<quota_over>} to {!(self)} label \"06dfcbe76b33f4b79bce300437b3324c\" # Quotas: self-check sample, past the firewall\n"
+  },
+  {
+   "conf": {
+    "#priority": 1,
+    "descr": "Quotas: self-check sample, to the firewall",
+    "direction": "in",
+    "from": "<quota_over>",
+    "ipprotocol": "inet6",
+    "label": "3023aa844532f2fa65148fe967e38a39",
+    "protocol": "tcp",
+    "quick": true,
+    "to": "(self)",
+    "to_port": "1:52",
+    "type": "block"
+   },
+   "text": "#debug:Gateway not allowed for block rules\nblock in quick inet6 proto tcp from {<quota_over>} to {(self)} port {1:52} label \"3023aa844532f2fa65148fe967e38a39\" # Quotas: self-check sample, to the firewall\n"
+  },
+  {
+   "conf": {
+    "#priority": 1,
+    "descr": "Quotas: self-check sample, a mark",
+    "direction": "in",
+    "from": "<quota_over>",
+    "ipprotocol": "inet",
+    "label": "d0d5435e09295d73ee222798e0b47a40",
+    "quick": false,
+    "tag": "QUOTA_OVER",
+    "to": "(self)",
+    "to_not": true,
+    "type": "block"
+   },
+   "text": "#debug:Gateway not allowed for block rules\nblock in inet from {<quota_over>} to {!(self)} tag QUOTA_OVER label \"d0d5435e09295d73ee222798e0b47a40\" # Quotas: self-check sample, a mark\n"
+  },
+  {
+   "conf": {
+    "#priority": 1,
+    "descr": "Quotas: self-check sample, the marked",
+    "direction": "in",
+    "from": "<quota_over>",
+    "ipprotocol": "inet",
+    "label": "8641b61d9bfa0b05d3f73a92823c306f",
+    "quick": true,
+    "tagged": "QUOTA_OVER",
+    "to": "(self)",
+    "to_not": true,
+    "type": "block"
+   },
+   "text": "#debug:Gateway not allowed for block rules\nblock in quick inet from {<quota_over>} to {!(self)} tagged QUOTA_OVER label \"8641b61d9bfa0b05d3f73a92823c306f\" # Quotas: self-check sample, the marked\n"
+  },
+  {
+   "conf": {
+    "#priority": 1,
+    "descr": "Quotas: self-check sample, to it",
+    "direction": "in",
+    "ipprotocol": "inet",
+    "label": "c2b4c1a82d78bb3b0b794778408fdb31",
+    "quick": true,
+    "to": "<quota_over>",
+    "type": "block"
+   },
+   "text": "#debug:Gateway not allowed for block rules\nblock in quick inet from {any} to {<quota_over>} label \"c2b4c1a82d78bb3b0b794778408fdb31\" # Quotas: self-check sample, to it\n"
+  }
+ ],
+ "written_by": "opnsense/core 26.7 Firewall classes (Plugin, FilterRule, Rule, Util)"
+}

@@ -260,8 +260,8 @@ empty, and an owner's own value stays theirs.
 
 ## What is tested
 
-From main, away from an appliance (last run in the repository's checks on 2026-12-21, at 5ad7eba) - the
-checks, run under Python 3.14 and PHP 8.5:
+Away from an appliance (last run on 2026-12-25, with the self-check) - the checks, run under Python 3.14
+and PHP 8.5:
 
 - **pf's states** - `tools/test-states.py`, 33 checks, on `tools/fixtures/states-26.7.txt`, laid out as
   phase 0's capture on the second XGS 3300 with every address a documentation one: each first line's
@@ -347,7 +347,7 @@ checks, run under Python 3.14 and PHP 8.5:
   addresses, one gone from os-useridentity, the cycle with its start day - Reset asking
   first, Apply from each tab, the markup and the script in step, and the note under the grid on the
   overshoot and the block;
-- **the installation** - `tools/test-install.py`, 34 checks, the installer, the removal - an alert not yet
+- **the installation** - `tools/test-install.py`, 35 checks, the installer, the removal - an alert not yet
   sent taken away with the state - the package's
   scripts, `place-menu.sh` and the boot's hook in a temporary root: every file laid down with its mode and
   taken away, the menu at XGS 62 or under Firewall, nothing copied with a syntax error, the table taken
@@ -356,8 +356,8 @@ checks, run under Python 3.14 and PHP 8.5:
   again before the state goes, and every configd action the scripts and the page's API ask for in the
   plugin's actions file;
 - **the self-update** - `tools/test-self-update.py`, 45 checks, as os-blocklists has it;
-- **the strings** - `tools/check-strings.py`: each of the 120 strings the GUI shows is in `source.json`;
-  all 120 have their Arabic in opnsense-arabic's main;
+- **the strings** - `tools/check-strings.py`: each of the 122 strings the GUI shows is in `source.json`;
+  all 122 have their Arabic in opnsense-arabic's main;
 - **the rest** - every installed file removed by the uninstaller (`tools/check-uninstall.sh`), `php -l`,
   `py_compile` and pyflakes, `sh -n`, XML and JSON, nothing private, no Arabic in the code, every source
   file's SPDX, copyright and origin lines, `contract.json` against OPNsense's core; and, by hand, the page
@@ -535,6 +535,40 @@ signed with the project's release key (`release.json` and its Ed25519 signature,
 ## Where it fits
 
 It is one part of the [os-xgs-npu](https://github.com/AbdelmonemAwad/os-xgs-npu) project, which puts OPNsense on Sophos XGS hardware, and works the way its other plugins do: changes by pull request, a release installed from **XGS: Updates**, its Arabic in [opnsense-arabic](https://github.com/AbdelmonemAwad/opnsense-arabic)'s catalogue. It installs the same on a plain OPNsense, where pf alone carries the traffic and a blocked host's connections are cut in pf alone.
+
+<!-- selfcheck: begin - written by os-xgs-npu's tools/selfcheck/generate.py from selfcheck.json -->
+
+## Self-check
+
+At boot, after every update of OPNsense and after every install or update of the plugin, Quotas looks at
+what it relies on in OPNsense as it is on this firewall now: the files, classes, methods, configd actions and
+templates its `contract.json` names, and what its own checks read (`configctl quota selfcheck` runs it by
+hand). Where something no longer holds, nothing is switched off: the plugin goes on, and OPNsense's
+status, the bell in its header, names the part that needs attention, where it is in use, until a later check
+passes again: within the hour, at the next boot or after the next update. Each failed check of a part in use is
+an error line in the system log under `quota`, which os-xgs-npu's problem reporter sends, keeps or leaves as
+its owner chose.
+
+| Part | Where a check of it fails | What it looks at |
+|---|---|---|
+| Quota blocks | Nothing is switched off: hosts are counted, blocked and cut as before. | The block rules as OPNsense's own classes write them (each still a block that matches quota_over, and quick where it was given so), pf's states read as the count and the cut read them, and the firewall classes and configd actions the blocks use. |
+
+Also looked at, each a warning in the system log that switches nothing off: the programs its cron entries, its
+configd actions and its boot hooks run - each there and executable, with the interpreter its first line names
+(`own-commands`) - and its own files: the firewall hook, the minute's cron entry, the boot's hook and the
+modules the minute's read imports (`own-files`).
+
+What cannot be looked at for a while - a library of PHP's or Python's left out in the middle of an
+update, the firewall short of memory or room - is no failure: every part stays as it is,
+a line in the system log says so, and the next hour looks again. What still fails after three hours of that,
+with the library still left out, has failed.
+
+The self-checks of all the plugins installed look one after another, never all at once. The record of the
+last one is `/var/db/os-quota/selfcheck.json`. It cannot see what no file and no command shows - how OPNsense
+behaves with real traffic - which os-xgs-npu's behaviour tests look at on a lab appliance before a release
+reaches anyone.
+
+<!-- selfcheck: end -->
 
 ## Licence
 
