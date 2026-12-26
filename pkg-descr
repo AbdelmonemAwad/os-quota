@@ -16,6 +16,18 @@ installed, an alert goes near the limit and over it. Off by default.
 Plugin Changelog
 ================
 
+1.0.3
+
+* A self-check at boot and after every update of OPNsense or of the
+  plugin. Where OPNsense no longer writes the block rules, or pf shows
+  its connections, as the plugin needs, a line in the log and one in
+  OPNsense's status say so. It switches nothing off
+* What the self-check cannot look at for a while, as in the middle of an
+  update, is looked at again an hour later; after three hours of that it
+  has failed
+* Comments only: how a release is signed, said in the code's own terms
+  in self-update.py
+
 1.0.2
 
 * Every source file names where it comes from and carries the project's
