@@ -347,11 +347,12 @@ and PHP 8.5:
   addresses, one gone from os-useridentity, the cycle with its start day - Reset asking
   first, Apply from each tab, the markup and the script in step, and the note under the grid on the
   overshoot and the block;
-- **the installation** - `tools/test-install.py`, 35 checks, the installer, the removal - an alert not yet
+- **the installation** - `tools/test-install.py`, 41 checks, the installer, the removal - an alert not yet
   sent taken away with the state - the package's
   scripts, `place-menu.sh` and the boot's hook in a temporary root: every file laid down with its mode and
   taken away, the menu at XGS 62 or under Firewall, nothing copied with a syntax error, the table taken
-  out of pf, nothing done by the old package in an upgrade, cron's line and the boot's hook gone before a
+  out of pf - once pf lets go of it, 30 seconds at most, by the package's removal as by the uninstaller's -
+  nothing done by the old package in an upgrade, cron's line and the boot's hook gone before a
   read in progress is ended, the removal's `configctl quota leave` before the alias goes, a read ended
   again before the state goes, and every configd action the scripts and the page's API ask for in the
   plugin's actions file;
@@ -518,8 +519,9 @@ in hardware are counted with os-xgs-npu from its pull request #1191 on.
 
 `sh install/uninstall.sh` empties the table, hands back from hardware what the coprocessor dropped for it,
 takes `quota_over` out of Firewall: Aliases and XGS: Settings' cut list (switched off instead where a rule
-or a setting still names it), removes its files and its counts, and takes the table out of pf. The
-settings stay in config.xml.
+or a setting still names it), removes its files and its counts, and takes the table out of pf, which is
+given 30 seconds at most to let go of it. The settings stay in config.xml. Removing the package does the
+same.
 
 **From a package**, attached to each release: `tools/make-package.sh` builds it on a firewall, and
 `release.yml` in a FreeBSD virtual machine for each release, as os-blocklists does.

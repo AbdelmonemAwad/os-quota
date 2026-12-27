@@ -47,8 +47,16 @@ done
 
 # The table, taken out of pf when no rule uses it: a table outlives its alias and goes on holding the
 # addresses (os-blocklists, 2026-10-29). One whose alias is still in Firewall: Aliases - switched off, as
-# something names it - is OPNsense's to keep.
+# something names it - is OPNsense's to keep. The table can still be a rule's when this looks, right after
+# the reload above - on an XGS 136 (2026-12-25) it stayed in pf, empty, after the package was removed - so
+# pf is given 30 seconds at most to let go of it first, as install/uninstall.sh gives it.
 if ! grep -q "<name>quota_over</name>" /conf/config.xml 2> /dev/null; then
+	waited=0
+	while [ ${waited} -lt 30 ] && /sbin/pfctl -v -s Tables 2> /dev/null |
+	    awk '$2 == "quota_over" && $1 ~ /r/ { used = 1 } END { exit !used }'; do
+		sleep 1
+		waited=$((waited + 1))
+	done
 	/sbin/pfctl -v -s Tables 2> /dev/null | awk '$2 == "quota_over" && $1 !~ /r/ { print $2 }' |
 	while read -r table; do
 		/sbin/pfctl -t "${table}" -T kill > /dev/null 2>&1 || true
