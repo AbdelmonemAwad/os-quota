@@ -16,6 +16,13 @@ installed, an alert goes near the limit and over it. Off by default.
 Plugin Changelog
 ================
 
+1.0.4
+
+* Removing the package leaves no empty quota_over table in pf: the
+  removal gives pf 30 seconds at most to let go of it, as uninstall.sh
+  does (#16). Nothing was blocked by it, and it was gone at the next
+  restart
+
 1.0.3
 
 * A self-check at boot and after every update of OPNsense or of the
