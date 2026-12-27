@@ -16,6 +16,10 @@ installed, an alert goes near the limit and over it. Off by default.
 Plugin Changelog
 ================
 
+1.0.4
+
+* Removing the package takes its empty table out of pf too
+
 1.0.3
 
 * A self-check at boot and after every update of OPNsense or of the
