@@ -18,7 +18,10 @@ Plugin Changelog
 
 1.0.4
 
-* Removing the package takes its empty table out of pf too
+* Removing the package leaves no empty quota_over table in pf: the
+  removal gives pf 30 seconds at most to let go of it, as uninstall.sh
+  does (#16). Nothing was blocked by it, and it was gone at the next
+  restart
 
 1.0.3
 
