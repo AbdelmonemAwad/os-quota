@@ -16,7 +16,9 @@ absolute paths are moved into the temporary root - /usr/local, /var/db/os-quota,
 the caches in /tmp, /conf/config.xml, /sbin/pfctl, /bin/pkill, /usr/sbin/daemon - and stand-ins answer for what only a
 firewall has: service, configctl, pfctl, pkill and daemon, each writing down how it was called (pkill kills
 nothing here, and writes down what of the plugin was there when it was called: the minute's cron line,
-the boot's hook, the scripts, the state). Two things FreeBSD does otherwise are bridged in the copy: BSD's `cp -R dir/` copies what
+the boot's hook, the scripts, the state) - and for sleep, which writes its second down and passes it at once,
+pf's tables changing with it where a test has said so. Two things FreeBSD does otherwise are bridged in
+the copy: BSD's `cp -R dir/` copies what
 dir holds, written `dir/.` for GNU's cp; BSD's `mktemp -t prefix` takes a prefix, which a stand-in gives
 GNU's mktemp; and install's -o root -g wheel, which a test run by anyone cannot take, is left out by a
 stand-in.
@@ -26,7 +28,8 @@ that nothing is copied when a file has a syntax error, the page's Apply done in 
 default, so the table emptied before the alias and the table taken out of pf after the filter; on, a read
 after the filter - the table emptied for the removal (configctl quota leave, its hand-back from hardware
 done once) and the alias taken out before the files go, the table taken out of pf once its alias is gone
-and no rule holds it, nothing of the plugin left, nothing done by the old package's pre-deinstall in an
+and no rule holds it - a rule that still does given 30 seconds at most to let go, by hand as by pkg -
+nothing of the plugin left, nothing done by the old package's pre-deinstall in an
 upgrade, and the boot's hook running one read, or nothing once the plugin is gone. In a removal, cron's
 line and the boot's hook go before a read in progress is ended, and a read is ended again once the scripts
 are gone and before the state goes, so none can write it again. And every configd action the scripts and
@@ -56,6 +59,10 @@ CACHES = ['/var/lib/php/tmp/opnsense_menu_cache.xml', '/var/lib/php/tmp/opnsense
 COMMIT = '0123456789abcdef0123456789abcdef01234567'
 ON = '<opnsense><OPNsense><Quota><general><enabled>1</enabled></general></Quota></OPNsense></opnsense>'
 OFF = '<opnsense><system/></opnsense>'
+NAMED = ON.replace('</OPNsense>', '<Firewall><Alias><aliases><alias><name>quota_over</name></alias></aliases></Alias>'
+                                  '</Firewall></OPNsense>')
+HELD, FREE = '-pa-r--\tquota_over\n', '-pa----\tquota_over\n'    # pfctl -v -s Tables: a rule's (r), and no rule's
+KILLED = ['pfctl -t quota_over -T kill']
 APPLY_OFF = ['configctl quota flush hook=yes', 'configctl quota apply hook=yes', 'configctl filter reload skip_alias hook=yes',
              'configctl cron restart hook=yes', 'configctl quota gone hook=yes']
 APPLY_ON = ['configctl quota apply hook=yes', 'configctl filter reload skip_alias hook=yes', 'configctl cron restart hook=yes',
@@ -102,6 +109,9 @@ class Box:
         log = self.calls
         self.stub('configctl', 'echo "configctl $* hook=$([ -f %s ] && echo yes || echo no)" >> %s\necho OK' % (hook, log))
         self.stub('service', 'echo "service $*" >> %s' % log)
+        # the tables a test has written for after so many seconds (pf-tables.3) are pf's from that second on
+        self.stub('sleep', 'echo "sleep $*" >> %s\nlater=%s.$(grep -c "^sleep " %s)\n[ ! -f "$later" ] || mv "$later" %s'
+                  % (log, self.tables, log, self.tables))
         self.stub('mktemp', 'if [ "$1" = -d ] && [ "$2" = -t ]; then exec /usr/bin/env mktemp -d '
                             '"${TMPDIR:-/tmp}/$3.XXXXXX"; fi\nexec /usr/bin/env mktemp "$@"', real='mktemp')
         self.stub('install', 'a=""\nwhile [ $# -gt 0 ]; do case "$1" in -o|-g) shift 2 ;; *) a="$a \'$1\'"; shift ;; '
@@ -120,6 +130,11 @@ class Box:
 
     def config(self, text):
         self.write(self.fake + '/conf/config.xml', text)
+
+    def lets_go(self, seconds):
+        """The table a rule's, until this many seconds have been waited."""
+        self.write(self.tables, HELD)
+        self.write('%s.%d' % (self.tables, seconds), FREE)
 
     def stub(self, name, body, real=None):
         path = os.path.join(self.bin, name)
@@ -290,17 +305,23 @@ with tempfile.TemporaryDirectory() as tmp:
     check('uninstall.sh: the table taken out of pf, its alias gone; pf\'s own left', box.called('pfctl -t'),
           ['pfctl -t quota_over -T kill'])
     check('uninstall.sh: said', (rc, out.strip().splitlines()[-1]), (0, 'Quotas removed; its settings stay in config.xml'))
-    box.config(ON.replace('</OPNsense>', '<Firewall><Alias><aliases><alias><name>quota_over</name></alias></aliases></Alias>'
-                                         '</Firewall></OPNsense>'))
+    box.config(NAMED)
     box.forget()
     rc, out = box.run('install/uninstall.sh')
     check('uninstall.sh with the alias still in Firewall: Aliases (a rule names it): its table left to OPNsense',
           (rc, box.called('pfctl -t')), (0, []))
-    box.write(box.tables, '-pa-r--\tquota_over\n')
+    box.write(box.tables, HELD)
     box.config(OFF)
     box.forget()
     rc, out = box.run('install/uninstall.sh')
-    check('uninstall.sh, a rule still using the table: left', box.called('pfctl -t'), [])
+    check('uninstall.sh, a rule still using the table after 30 seconds: left', box.called('sleep') + box.called('pfctl -t'),
+          ['sleep 1'] * 30)
+    box.lets_go(3)
+    box.forget()
+    rc, out = box.run('install/uninstall.sh')
+    check('uninstall.sh, a rule that lets go of the table after 3 seconds: waited for, then taken out of pf',
+          [c for c in box.called() if c.startswith(('configctl filter', 'sleep', 'pfctl -t'))],
+          ['configctl filter reload skip_alias hook=no'] + ['sleep 1'] * 3 + KILLED)
     # the boot's hook left behind by something else, its script gone: nothing, 0
     shutil.copy(os.path.join(box.repo, 'src/etc/rc.syshook.d/start/70-quota'), os.path.join(tmp, '70-quota'))
     box.forget()
@@ -348,10 +369,38 @@ with tempfile.TemporaryDirectory() as tmp:
     check('post-deinstall.sh: nothing of the plugin left - the menu file, Python\'s caches, the state', box.plugin_files(), [])
     check('post-deinstall.sh: a read cron started before pkg took its line ended, its scripts gone, before the state goes',
           box.called('pkill'), ['pkill -f %s/usr/local/opnsense/scripts/[q]uota/ cron=no boot=no scripts=no state=yes' % box.fake])
-    check('post-deinstall.sh: configd, the filter and cron, the table taken out of pf',
-          box.called('service') + box.called('configctl') + box.called('pfctl -t'),
-          ['service configd restart', 'configctl filter reload skip_alias hook=no', 'configctl cron restart hook=no',
-           'pfctl -t quota_over -T kill'])
+    check('post-deinstall.sh: configd, the filter and cron, the table taken out of pf, no second waited for',
+          box.called('service') + box.called('configctl') + box.called('sleep') + box.called('pfctl -t'),
+          ['service configd restart', 'configctl filter reload skip_alias hook=no', 'configctl cron restart hook=no'] + KILLED)
+    # the table still a rule's as it looks: the same wait as uninstall.sh's, and nothing said of it to pkg
+    SAID = 'Quotas removed; its settings stay in config.xml'
+    box.lets_go(3)
+    box.forget()
+    rc, out = box.run('pkg/post-deinstall.sh')
+    check('post-deinstall.sh, a rule that lets go of the table after 3 seconds: waited for, then taken out of pf',
+          (rc, out.strip(), [c for c in box.called() if c.startswith(('configctl filter', 'sleep', 'pfctl -t'))]),
+          (0, SAID, ['configctl filter reload skip_alias hook=no'] + ['sleep 1'] * 3 + KILLED))
+    box.write(box.tables, HELD)
+    box.forget()
+    rc, out = box.run('pkg/post-deinstall.sh')
+    check('post-deinstall.sh, a rule still using the table after 30 seconds: left, and pkg goes on',
+          (rc, out.strip(), box.called('sleep') + box.called('pfctl -t')), (0, SAID, ['sleep 1'] * 30))
+    box.config(NAMED)
+    box.forget()
+    rc, out = box.run('pkg/post-deinstall.sh')
+    check('post-deinstall.sh with the alias still in Firewall: Aliases (a rule names it): its table left to OPNsense, at once',
+          (rc, out.strip(), box.called('sleep') + box.called('pfctl')), (0, SAID, []))
+    box.config(OFF)
+    box.write(box.tables, FREE)
+    os.remove(box.fake + '/usr/local/sbin/configctl')
+    box.forget()
+    rc, out = box.run('pkg/post-deinstall.sh')
+    check('post-deinstall.sh without configctl: nothing said, the table taken out of pf all the same',
+          (rc, out.strip(), box.called('configctl') + box.called('sleep') + box.called('pfctl -t')), (0, SAID, KILLED))
+    os.remove(box.fake + '/sbin/pfctl')
+    box.forget()
+    rc, out = box.run('pkg/post-deinstall.sh')
+    check('post-deinstall.sh without pfctl: nothing said, nothing waited for', (rc, out.strip(), box.called('sleep')), (0, SAID, []))
 
 # every configd action the scripts and the page's API ask for is in the plugin's actions file: one that is not
 # answers "Action not found", and a removal through it would empty nothing

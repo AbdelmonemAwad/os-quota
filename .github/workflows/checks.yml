@@ -104,7 +104,7 @@ jobs:
         run: sh tools/check-uninstall.sh .
 
       # The installer, the removal, the package's scripts, place-menu.sh and the boot's hook, run
-      # in a temporary root with stand-ins for service, configctl, pfctl and pkill.
+      # in a temporary root with stand-ins for service, configctl, pfctl, pkill and sleep.
       - name: Install, removal and menu, in a temporary root
         run: python3 tools/test-install.py
 
