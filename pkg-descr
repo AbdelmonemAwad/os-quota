@@ -16,6 +16,10 @@ installed, an alert goes near the limit and over it. Off by default.
 Plugin Changelog
 ================
 
+1.0.5
+
+* The log, the alerts and the page say when a host is not blocked
+
 1.0.4
 
 * Removing the package leaves no empty quota_over table in pf: the
