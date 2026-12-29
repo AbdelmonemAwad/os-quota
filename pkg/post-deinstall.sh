@@ -13,6 +13,14 @@
 # emptied and the alias taken out in pre-deinstall, while the files that do it were there. Kept: the
 # settings in config.xml.
 
+# A release installed over this package brought files pkg does not know of, a hook or a line in cron among
+# them. install/copy-files.sh keeps the list of what it laid down: what pkg left of it goes too.
+if [ -f /usr/local/share/os-quota/files ]; then
+	while IFS= read -r FILE; do
+		rm -f "/usr/local/${FILE}" "/usr/local/${FILE}.pkgsave"
+	done < /usr/local/share/os-quota/files
+fi
+
 if [ -x /usr/local/opnsense/scripts/firmware/register.php ]; then
 	/usr/local/opnsense/scripts/firmware/register.php remove os-quota > /dev/null 2>&1 || true
 fi
@@ -41,6 +49,11 @@ for d in /usr/local/opnsense/scripts/quota /usr/local/opnsense/mvc/app/library/O
 	[ -d "${d}" ] && find "${d}" -depth -type d -empty -delete 2> /dev/null
 done
 
+# And what the self-update keeps, which it writes outside pkg: its lock from the first check on, and what it
+# installed where it took a release over this package. Left there, os-xgs-npu takes the plugin for one whose
+# install failed, and installs it again with its next update.
+rm -rf /usr/local/share/os-quota
+
 # the filter without the hook - the block rules gone - and cron without the minute's run
 [ -f /usr/local/sbin/configctl ] && /usr/local/sbin/configctl filter reload skip_alias > /dev/null 2>&1 || true
 [ -f /usr/local/sbin/configctl ] && /usr/local/sbin/configctl cron restart > /dev/null 2>&1 || true
@@ -50,7 +63,16 @@ done
 # something names it - is OPNsense's to keep. The table can still be a rule's when this looks, right after
 # the reload above - on an XGS 136 (2026-12-25) it stayed in pf, empty, after the package was removed - so
 # pf is given 30 seconds at most to let go of it first, as install/uninstall.sh gives it.
-if ! grep -q "<name>quota_over</name>" /conf/config.xml 2> /dev/null; then
+# config.xml says whether the alias is still there, once it is whole: a save empties the file and writes it
+# again (OPNsense's Config::save()), and an alias is not gone because the file is empty. It is given 5
+# seconds to have its end; without one the table stays.
+for second in 0 1 2 3 4 5; do
+	[ ${second} -eq 0 ] || sleep 1
+	awk '/<name>quota_over<\/name>/ { named = 1 } /<\/opnsense>/ { whole = 1 }
+	    END { exit whole ? named + 0 : 2 }' /conf/config.xml 2> /dev/null && named=0 || named=$?
+	[ ${named} -eq 2 ] || break
+done
+if [ ${named} -eq 0 ]; then
 	waited=0
 	while [ ${waited} -lt 30 ] && /sbin/pfctl -v -s Tables 2> /dev/null |
 	    awk '$2 == "quota_over" && $1 ~ /r/ { used = 1 } END { exit !used }'; do

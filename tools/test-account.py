@@ -15,7 +15,8 @@ documentation one.
 
 What is checked:
   - settings read from a config.xml: the plugin's own, its rows, the alias and XGS: Settings' parts; a
-    quota's host - an address, IPv6, a MAC in its forms - and what is refused;
+    quota's host - an address, IPv6, a MAC in its forms - and what is refused; a config.xml that is being
+    saved waited for, by each command that acts on it too, and one that stays unreadable said to be;
   - the cycles: a day, a week from Monday, a month - February in a leap year, December into January - in
     UTC and through the clock changes of four zones, one changing at midnight and one where 00:00 comes twice;
   - the count: what a connection gained since the last read, one the last read did not see counted whole
@@ -60,6 +61,7 @@ import ipaddress
 import json
 import os
 import signal
+import subprocess
 import sys
 import tempfile
 import threading
@@ -236,6 +238,47 @@ def hms(seconds):
     return '%02d:%02d:%02d' % (seconds // 3600, seconds // 60 % 60, seconds % 60)
 
 
+class Clock:
+    """time, for settings.py and account.py, whose seconds pass at once - and in them a save of config.xml as
+    OPNsense's Config::save() makes it: begun is what the file holds from the start of it, and text what it
+    holds once so many seconds have passed; without text it stays as it is."""
+
+    def __init__(self, start=1795000000.0):
+        self.start = self.now = float(start)
+        self.passed = 0.0
+        self.path = self.text = self.until = None
+
+    def save(self, path, begun, text=None, seconds=0.0):
+        self.path, self.text, self.until, self.passed = path, text, self.now + seconds, 0.0
+        self.put(begun)
+
+    def put(self, text):
+        with open(self.path, 'w', encoding='utf-8') as handle:
+            handle.write(text)
+
+    def time(self):
+        return self.now
+
+    monotonic = time
+
+    def sleep(self, seconds):
+        self.now += seconds
+        self.passed += seconds
+        if self.text is not None and self.now >= self.until:
+            self.put(self.text)
+            self.text = None
+
+
+@contextlib.contextmanager
+def clock(start=1795000000.0):
+    kept = settings.time, account.time
+    settings.time = account.time = Clock(start)
+    try:
+        yield settings.time
+    finally:
+        settings.time, account.time = kept
+
+
 def q_state(state, uuid):
     return state['quotas'][uuid]
 
@@ -290,6 +333,66 @@ with tempfile.TemporaryDirectory() as tmp:
                      '</OPNsense></opnsense>')
     check('the minute threshold left empty, as Settings saves it unless the owner types one: the plugin\'s own value',
           (settings.read(config)['minute_bytes'], settings.MINUTE_KB * 1000), (100000, 100000))
+
+# --- a config.xml that is being saved: OPNsense empties it, builds the new text and writes it, under a lock
+SAVED = ('<?xml version="1.0"?>\n<opnsense><OPNsense><Quota><general><enabled>1</enabled></general></Quota><Firewall><Alias>'
+         '<aliases><alias uuid="a1"><enabled>1</enabled><name>quota_over</name><type>external</type><description>Quotas: '
+         'hosts over their quota</description></alias></aliases></Alias></Firewall></OPNsense></opnsense>\n')
+SAVE = ('import fcntl, sys, time\n'
+        'handle = open(sys.argv[1], "r+")\n'
+        'fcntl.flock(handle, fcntl.LOCK_EX)\n'
+        'text = handle.read()\n'
+        'if sys.argv[2] == "save":\n'
+        '    handle.seek(0)\n'
+        '    handle.truncate(0)\n'
+        'print("held", flush=True)\n'
+        'time.sleep(float(sys.argv[3]))\n'
+        'handle.write(text.replace("<enabled>0", "<enabled>1")) if sys.argv[2] == "save" else None\n')
+with tempfile.TemporaryDirectory() as tmp:
+    config = os.path.join(tmp, 'config.xml')
+    for what, begun in (('emptied', ''), ('cut short', SAVED[:-40])):
+        with clock() as at:
+            at.save(config, begun, SAVED, 0.5)
+            got, alias = settings.both(config)
+        check('config.xml %s by a save, whole again half a second later: waited for, no longer, and the settings and the '
+              'alias read' % what, (got['read'], got['enabled'], alias, 0.5 <= at.passed < 0.65),
+              (True, True, {'uuid': 'a1', 'enabled': True, 'type': 'external', 'ours': True}, True))
+    for what, begun in (('empty', ''), ('cut short', SAVED[:-40])):
+        with clock() as at:
+            at.save(config, begun)
+            got = settings.read(config)
+        check('config.xml %s and staying so: the defaults, off, read False - after %d seconds, not at once' % (what, settings.SAVE_WAIT),
+              (got['read'], got['enabled'], settings.SAVE_WAIT <= at.passed < settings.SAVE_WAIT + 0.2), (False, False, True))
+    with clock() as at:
+        got = settings.both(os.path.join(tmp, 'none.xml'))
+    check('no config.xml: no save is waited for, and none is made', (got[0]['read'], got[1], at.passed, os.listdir(tmp)),
+          (False, None, 0.0, ['config.xml']))
+    with clock() as at:
+        at.save(config, '', SAVED, 1)
+        settings.CONFIG, kept = config, settings.CONFIG
+        said = io.StringIO()
+        with contextlib.redirect_stdout(said):
+            settings.main(['settings.py', 'enabled'])
+        settings.CONFIG = kept
+    check('settings.py enabled, asked by the installer while config.xml is saved: on', json.loads(said.getvalue()),
+          {'enabled': True, 'read': True})
+    # and with a process of its own that takes OPNsense's lock: a save under way, and a page's action that holds the
+    # lock over a file that is whole, which is not waited for
+    for what, seconds in (('save', 0.5), ('hold', 20)):
+        with open(config, 'w', encoding='utf-8') as handle:
+            handle.write(SAVED.replace('<enabled>1</enabled></general>', '<enabled>0</enabled></general>'))
+        other = subprocess.Popen([sys.executable, '-c', SAVE, config, what, str(seconds)], stdout=subprocess.PIPE, text=True)
+        other.stdout.readline()
+        began = time.monotonic()
+        got = settings.read(config)
+        took = time.monotonic() - began
+        other.kill() if what == 'hold' else None
+        other.wait()
+        other.stdout.close()
+        check('config.xml while another process %s: %s' % (
+            ('saves it', 'waited for, and what was saved read') if what == 'save' else
+            ('holds its lock', 'whole, so read at once')), (got['read'], got['enabled'], took < 2),
+            (True, what == 'save', True))
 
 hosts_ok = [('192.0.2.10', ('address', '192.0.2.10')), ('2001:DB8::1', ('address', '2001:db8::1')),
             ('02:00:00:aa:bb:cc', ('mac', '02:00:00:aa:bb:cc')), ('0200.00aa.bbcc', None),
@@ -1117,7 +1220,8 @@ check('account.py --leave without os-xgs-npu: the table emptied, nothing asked o
       (1, set(), [], False, []))
 state, pf, firewall = blocked()
 state['release'] = ['192.0.2.11']
-out, events, logged, left, took = command('--leave', state, pf, firewall, 2, config='<opnsense>')
+with clock():
+    out, events, logged, left, took = command('--leave', state, pf, firewall, 2, config='<opnsense>')
 check('account.py --leave, config.xml unreadable: the table left as it is, and what the plugin put in it and what '
       'was kept handed back all the same', (pf.table, events, out.get('released'), 'release' in left),
       ({'192.0.2.10'}, [('release_addresses', ['192.0.2.10', '192.0.2.11'])], 2, False))
@@ -1246,8 +1350,12 @@ check('a new IPv6 address of the MAC: blocked at the next read, the old one take
 check('host discovery asked only for MACs', (FakeFw().asked, macfw.asked), (0, 3))
 
 # the alias
-for alias, what in ((None, 'missing'), (dict(OURS, ours=False), 'the owner\'s'), (dict(OURS, enabled=False), 'switched off'),
-                    (dict(OURS, type='host'), 'not External')):
+OFF = 'the alias quota_over is switched off or no longer External'
+for alias, what, why in ((None, 'missing', 'the alias quota_over is not in Firewall: Aliases - Apply makes it'),
+                         (dict(OURS, ours=False), 'the owner\'s',
+                          'an alias named quota_over that is not this plugin\'s is in Firewall: Aliases'),
+                         (dict(OURS, enabled=False), 'switched off', OFF), (dict(OURS, type='host'), 'not External', OFF)):
+    LOGGED.clear()
     state = {}
     pf = FakePf(pair(50123, 0, 0, 1, ['0001', '0002']), table={'198.51.100.200'})
     account.tick(state, conf(qv), alias, pf, fw, t0)
@@ -1255,6 +1363,9 @@ for alias, what in ((None, 'missing'), (dict(OURS, ours=False), 'the owner\'s'),
     account.tick(state, conf(qv), alias, pf, fw, t0 + 60)
     check('the alias %s: over, but no table written, nothing cut, the error said' % what,
           (q_state(state, U1)['over'], pf.table, pf.killed, bool(state.get('error'))), (True, {'198.51.100.200'}, [], True))
+    account.tick(state, conf(qv), alias, pf, fw, t0 + 120)
+    check('the alias %s: the system log says no host is blocked, then who went over, not blocked, and why - once' % what,
+          LOGGED, [why + ': no host is blocked', 'Desk: over its volume quota - 1 address(es) not blocked: ' + why])
 # the owner's own alias named quota_over: his table never emptied - the plugin turned off after a host went
 # over, or after the plugin's alias had held hosts and became his
 state = {}
@@ -1278,16 +1389,49 @@ account.tick(state, conf(qv, enabled=False), dict(OURS, ours=False), pf, fw, t0 
 check('the plugin\'s alias made the owner\'s while hosts were in it, then the plugin off: the table left as it is',
       pf.table, {'192.0.2.10', '203.0.113.50'})
 state = {}
+LOGGED.clear()
 pf = FakePf(pair(50123, 0, 0, 1, ['0001', '0002']), table=set(), fail=('add',))
 account.tick(state, conf(qv), OURS, pf, fw, t0)
 pf.text = pair(50123, 2 * MB, 0, 61, ['0001', '0002'])
 answer = account.tick(state, conf(qv), OURS, pf, fw, t0 + 60)
 check('pfctl refusing the table: said as the last error, the answer failed', (answer['status'], 'refused' in
                                                                               state['error']['message']), ('failed', True))
+REFUSED = 'pfctl -t quota_over -T add: pfctl: refused'
+check('... and the system log says the host is not blocked, and why', [m for m in LOGGED if 'over its volume' in m],
+      ['Desk: over its volume quota - 1 address(es) not blocked: ' + REFUSED])
 first_logged = state['error']['logged']
 account.tick(state, conf(qv), OURS, pf, fw, t0 + 120)
 check('the same fault a minute later: the last error\'s time moves, the log is not written again',
       (state['error']['at'], state['error']['logged']), (t0 + 120, first_logged))
+kept = []
+for age in (0, 86400, 86401, -3600, -3601):
+    account.forget_error(state, state['error']['at'] + age)
+    kept.append('error' in state)
+    state.setdefault('error', {'at': int(t0 + 120), 'message': 'as before', 'logged': 0})
+check('it stays for a day after it last came, and not for longer; one from a clock that ran ahead goes at once', kept,
+      [True, True, False, True, False])
+for odd in ({}, {'error': None}, {'error': 'text'}, {'error': {'message': 'no time'}}):
+    account.forget_error(odd, t0)
+    check('an error of another shape is no error', odd.get('error'), None)
+
+# pfctl refusing a change: each host by what the table holds after it
+for held, fail, what, want in (
+        ({'192.0.2.10'}, 'add', 'one of a device\'s two addresses in the table already, the other refused: that one not '
+         'blocked', ['1 address(es) not blocked: ' + REFUSED]),
+        ({'192.0.2.10', '2001:db8:1::10'}, 'add', 'both in the table, nothing to add: blocked',
+         ['2 address(es) blocked until its cycle starts again']),
+        ({'198.51.100.7'}, 'delete', 'an address of before that pfctl will not take out: the host over blocked all the same',
+         ['2 address(es) blocked until its cycle starts again'])):
+    LOGGED.clear()
+    state = {}
+    pf = FakePf(pair(50123, 0, 0, 1, ['0001', '0002']), table=set())
+    account.tick(state, conf(dict(qm, description='Phone')), OURS, pf, FakeFw(
+        table={'02:00:00:aa:bb:cc': ['192.0.2.10', '2001:db8:1::10']}), t0)
+    pf.table, pf.fail = set(held), {fail}
+    pf.text = pair(50123, 2 * MB, 0, 61, ['0001', '0002'])
+    account.tick(state, conf(dict(qm, description='Phone')), OURS, pf, FakeFw(
+        table={'02:00:00:aa:bb:cc': ['192.0.2.10', '2001:db8:1::10']}), t0 + 60)
+    check(what, [m.split(' - ', 1)[1] for m in LOGGED if 'over its volume' in m], want)
 
 # --- off, CARP backup, the interfaces unreadable, states unreadable
 state = {}
@@ -1414,19 +1558,67 @@ with tempfile.TemporaryDirectory() as tmp:
     pf = FakePf('', table=None)
     code, out = cli('--gone', pf=pf)
     check('account.py --gone with no such table: nothing killed, no wait', (out['killed'], pf.paused), (False, 0))
-    with open(config, 'w', encoding='utf-8') as handle:
-        handle.write('<opnsense>')
     pf = FakePf('', table=set())
-    code, out = cli('--gone', pf=pf)
-    check('account.py --gone, config.xml unreadable: the table not killed', (out['killed'], pf.table), (False, set()))
-    code, out = cli(pf=pf)
-    check('account.py, config.xml unreadable: failed, said, nothing changed', (code, out['status'], pf.calls),
-          (0, 'failed', []))
-    pf.table = {'203.0.113.50'}
-    code, out = cli('--flush', pf=pf)
-    check('account.py --flush, config.xml unreadable - whose the table is cannot be told: left, said',
-          (out['emptied'], pf.table, 'could not be read' in out.get('note', '')), (None, {'203.0.113.50'}, True))
+    LOGGED.clear()
+    with clock() as at:
+        at.save(config, '<opnsense>')
+        code, out = cli('--gone', pf=pf)
+        check('account.py --gone, config.xml unreadable: the table not killed', (out['killed'], pf.table), (False, set()))
+        code, out = cli(pf=pf)
+        check('account.py, config.xml unreadable: failed, said, nothing changed',
+              (code, out['status'], pf.calls, LOGGED, account.load(path)['error']['message']),
+              (0, 'failed', [], ['config.xml could not be read: nothing counted or changed'],
+               'config.xml could not be read: nothing counted or changed'))
+        pf.table = {'203.0.113.50'}
+        code, out = cli('--flush', pf=pf)
+        check('account.py --flush, config.xml unreadable - whose the table is cannot be told: left, said',
+              (out['emptied'], pf.table, 'could not be read' in out.get('note', '')), (None, {'203.0.113.50'}, True))
+    # the minute's read that meets a save of config.xml (issue 21): nothing said, and a connection begun right after
+    # the last read counted whole, as its age is taken from the moment the wait ended
     write_config()
+    with open(config, encoding='utf-8') as handle:
+        whole = handle.read()
+    os.remove(path)
+    LOGGED.clear()
+    with clock() as at:
+        pf = FakePf('', table=set())
+        cli(pf=pf)
+        at.now += 60
+        at.save(config, '', whole, 3)
+        pf.text = pair(50321, 5 * MB, 0, 63, ['0003', '0004'])
+        code, out = cli(pf=pf)
+    kept = account.load(path)
+    check('account.py while config.xml is saved: waited for, the read made and no error said',
+          (code, out['status'], 3 <= at.passed < 3.2, kept.get('error'), [m for m in LOGGED if 'config.xml' in m]),
+          (0, 'ok', True, None, []))
+    check('... and a connection begun right after the last read counted whole: the host over its quota, in the table',
+          (q_state(kept, U1)['up'], pf.table), (5 * MB, {'192.0.2.10'}))
+    # a save between two readings of one command: the alias would seem gone
+    trees = []
+    settings.tree, tree = (lambda name=None: trees.pop(0) if trees else None), settings.tree
+    try:
+        for verb, owner in (('--flush', True), ('--gone', False)):
+            write_config(owner=owner)
+            trees[:] = [tree(config)]
+            pf = FakePf('', table={'203.0.113.50'})
+            code, out = cli(verb, pf=pf)
+            check('account.py %s, a save begun once it has read config.xml: %s' % (
+                verb, 'the owner\'s table left' if owner else 'the table of an alias that is there kept'), pf.table, {'203.0.113.50'})
+        write_config()
+        trees[:] = [tree(config)]
+        pf = FakePf('', table=set())
+        code, out = cli(pf=pf)
+        check('account.py, a save begun once it has read config.xml: the alias is not said to be missing',
+              (out['status'], account.load(path).get('error')), ('ok', None))
+        trees[:] = [tree(config)]
+        got = status.report(config=config, path=path, pf=FakePf('', table=set()), project=tmp)
+        check('status.py, the same: the alias of the configuration it read', (got['read'], got['alias'] is not None), (True, True))
+    finally:
+        settings.tree = tree
+    write_config()
+    account.save({'error': {'at': int(time.time()) - 90000, 'message': 'of the day before', 'logged': 0}}, path)
+    cli(pf=FakePf('', table=set()))
+    check('a read that can be done takes an error of the day before off the page', account.load(path).get('error'), None)
 
     class Broken(FakeFw):
         def interfaces(self):
@@ -1435,6 +1627,23 @@ with tempfile.TemporaryDirectory() as tmp:
     code, out = cli(pf=FakePf('', table=set()), fw=Broken())
     check('a read that stops: caught, said, 0', (code, out['status'], 'stopped' in account.load(path)['error']['message']),
           (0, 'failed', True))
+    # a full disk: the counts cannot be written. What a write of them needs is taken away for a moment
+    pf = FakePf(pair(50123, 0, 0, 1, ['0001', '0002']), table=set())
+    account.save({}, path)
+    cli(pf=pf)
+    pf.text = pair(50123, 2 * MB, 0, 61, ['0001', '0002'])
+    os.mkdir(path + '.tmp')
+    LOGGED.clear()
+    said = [cli(*args, pf=pf) for args in ((), ('--reset', U1), ('--flush',))]
+    check('the counts cannot be written: one JSON answer all the same, 0, and the log says so - the host over blocked; a '
+          'Reset not called done', ([(code, out['status'], 'could not be kept' in out['message'], 'reset' in out)
+                                     for code, out in said], len([m for m in LOGGED if 'could not be kept' in m]),
+                                    [c for c in pf.calls if ' -T add' in c]),
+          ([(0, 'failed', True, False)] * 3, 3, ['-t quota_over -T add 192.0.2.10']))
+    os.rmdir(path + '.tmp')
+    code, out = cli(pf=pf)
+    check('... and once they can: counted on from the counts before, what passed meanwhile too',
+          (out['status'], account.load(path)['quotas'][U1]['up']), ('ok', 2 * MB))
     write_config(enabled='0')
     cli()
     before = os.stat(path).st_mtime_ns

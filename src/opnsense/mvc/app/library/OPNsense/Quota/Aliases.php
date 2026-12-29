@@ -11,7 +11,7 @@
  * BSD-2-Clause licence text, as the licence's first condition requires. Removing, shortening or
  * rewording these lines, or presenting such a work without them, infringes the author's copyright.
  *
- * The alias behind Quotas' block table (settled point 5): quota_over, of type External, written in
+ * The alias behind Quotas' block table: quota_over, of type External, written in
  * config.xml through OPNsense's own Alias model, as os-blocklists and os-useridentity write theirs - the
  * kind os-xgs-npu's lists_cut.py can find, which resolves XGS: Settings' cut list from config.xml. The
  * plugin fills its pf table itself (scripts/quota/enforce.py); OPNsense declares it and leaves what it
@@ -21,7 +21,7 @@
  * name that is not the plugin's is the owner's, and is never touched: nothing is blocked then, and the
  * page says so.
  *
- * Where os-xgs-npu is installed its cut list holds the alias too (settled point 6). A host that goes over
+ * Where os-xgs-npu is installed its cut list holds the alias too. A host that goes over
  * its quota has its open connections cut by the plugin's own read that blocks it, at once, in hardware
  * first where "Cut in hardware" is on (scripts/quota/account.py, cut_here()); lists_cut.py's next minute
  * then finds nothing left, or what came in between. It is put there once and recorded in the plugin's

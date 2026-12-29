@@ -48,7 +48,9 @@
       "configdpRun"
     ],
     "OPNsense\\Core\\Config": [
+      "__toString",
       "getInstance",
+      "lock",
       "save"
     ],
     "OPNsense\\Firewall\\Alias": [

@@ -252,7 +252,17 @@
    "section": "classes"
   },
   {
+   "entry": "OPNsense\\Core\\Config::__toString",
+   "part": null,
+   "section": "classes"
+  },
+  {
    "entry": "OPNsense\\Core\\Config::getInstance",
+   "part": null,
+   "section": "classes"
+  },
+  {
+   "entry": "OPNsense\\Core\\Config::lock",
    "part": null,
    "section": "classes"
   },

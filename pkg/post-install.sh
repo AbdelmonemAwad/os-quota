@@ -72,6 +72,13 @@ own)	echo "Quotas installed: the page is at Firewall > Quotas${STATE}" ;;
 esac
 
 # selfcheck: begin - written by os-xgs-npu's tools/selfcheck/generate.py from selfcheck.json
+# pkg keeps a file it finds in the place of one of its own as <name>.pkgsave, and cron and OPNsense's hooks run
+# whatever lies in their folders: such a copy of a file of the plugin's is taken away.
+rm -f /usr/local/etc/cron.d/quota.pkgsave \
+    /usr/local/etc/cron.d/quota-selfcheck.pkgsave \
+    /usr/local/etc/rc.syshook.d/start/50-quota-selfcheck.pkgsave \
+    /usr/local/etc/rc.syshook.d/start/70-quota.pkgsave \
+    /usr/local/etc/rc.syshook.d/update/50-quota-selfcheck.pkgsave
 # The self-check (selfcheck.py), as after every install or update of the plugin. pkg is still in its
 # transaction here, so it is started detached and waits (--wait) until pkg and OPNsense's firmware run have
 # ended. install/install.sh runs the same.

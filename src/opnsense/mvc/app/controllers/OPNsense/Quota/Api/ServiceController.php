@@ -44,7 +44,9 @@ class ServiceController extends ApiControllerBase
      * Off: the table emptied and the counting paused while the alias is there, the alias taken out - or
      * switched off where a rule or a setting still names it - the filter reloaded without the rules, and
      * the table taken out of pf once its alias is gone. When the alias could not be written nothing more is
-     * done; off, the table is emptied all the same: off means nothing is blocked.
+     * done; off, the table is emptied all the same: off means nothing is blocked. The filter's reload answers
+     * "OK", or "Error" and its program's status, or nothing where configd did not answer: without the "OK"
+     * pf may still have the rules of before, and the answer says so - the last step is done all the same.
      */
     public function reconfigureAction()
     {
@@ -61,7 +63,11 @@ class ServiceController extends ApiControllerBase
             $result['enabled'] = $on;
             return $result;
         }
-        $backend->configdRun('filter reload skip_alias');
+        $reload = trim((string)$backend->configdRun('filter reload skip_alias'));
+        if (strpos($reload, 'OK') !== 0) {
+            $result['status'] = 'failed';
+            $result['error'] = trim(gettext('Filter reload did not finish.') . ' ' . $reload);
+        }
         if ($on) {
             $result['account'] = $this->json('account');
         } else {

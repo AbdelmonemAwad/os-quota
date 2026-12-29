@@ -85,7 +85,9 @@ Time and volume quotas per host, and per user and group with os-useridentity, fr
   by default): one when a quota reaches **Near the limit** (Settings, 80 % by default, of its volume or of
   its minutes, whichever is further) and one when it goes over and is blocked, once a cycle each, and again
   after a Reset - written once the read has blocked and cut, so the over one gives the volume the page
-  gives. The plugin leaves each as a JSON file in `/var/db/os-quota/alerts`, in the form
+  gives. Where no block can hold - `quota_over` missing, switched off or the owner's, or refused by pf - both
+  say that the host is not blocked, and why, as the system log does. The plugin leaves each as a JSON file in
+  `/var/db/os-quota/alerts`, in the form
   os-netreport takes from os-xgs-npu; os-netreport's alert layer sends it by mail, a webhook or ntfy, with
   its "Alerts from other XGS plugins" on, and removes it. Without os-netreport nothing is written, and the
   page says so. os-netreport reads these files from the release that adds them to its alert layer - 1.0.9
@@ -149,7 +151,7 @@ Time and volume quotas per host, and per user and group with os-useridentity, fr
   quota's row does the same by hand, now. A boot in the middle of a cycle loses no count: the counts are
   kept in `/var/db/os-quota`, and a read at the end of the boot fills the table again;
 - **the cards and tabs** - the hosts over a quota, those near one (Near the limit), what the quotas counted
-  in their cycles with the last read, the last error - and a fifth card where os-xgs-npu is installed
+  in their cycles with the last read, the last error of the last day - and a fifth card where os-xgs-npu is installed
   with its "Count hardware traffic in pf" off. Then Quotas (each quota with what its host, user or group
   used of its volume and its minutes, a user's or a group's addresses now, its cycle with its start day and
   its end, its state, Reset, Apply) and Settings. Quotas says in one line what it shows; how a host is
@@ -158,7 +160,7 @@ Time and volume quotas per host, and per user and group with os-useridentity, fr
 
 ## How a host is counted
 
-The way is phase 0's, settled on 2026-11-17 and 2026-11-18 by the plan, the new-plugin standard and a
+The way was settled on 2026-11-17 and 2026-11-18, after a
 lab on the second XGS 3300 and the XGS 136 - pf's counting and the drivers', measured before this
 plugin existed:
 
@@ -205,9 +207,9 @@ plugin existed:
 - **who counts** - on a CARP backup nothing is counted or blocked: it holds pfsync's copies of the
   master's states, and the master counts.
 
-**Minute of use above - provisional.** The plan takes its value from a measurement of an idle real
+**Minute of use above - provisional.** Its value is to come from a measurement of an idle real
 device on both appliances - what a phone or a laptop with a way to the internet moves in a minute while
-nobody uses it - and that has not been taken: phase 0's machine had no way out, and moved nothing in its
+nobody uses it - and that has not been taken: the first lab's machine had no way out, and moved nothing in its
 half hour. Until it is, the plugin's own value is 100 KB, a first value of this build. It is one setting,
 left empty unless the owner types a value, and empty is the plugin's own value, which is never written
 into config.xml: the release that takes the measured value changes it on every firewall where it is
@@ -256,24 +258,25 @@ empty, and an owner's own value stays theirs.
   os-netreport sends them as they are.
 - **a quota for each member of a group** - a group's quota is shared by its members; a row for each user
   gives each one their own.
-- **IPv6 in hardware** - counted as IPv4 is by the code; phase 0's lab had no IPv6 to measure it with.
-- **the page in a browser** - not opened yet, in either theme or language: its data was read through
-  `configctl quota status`, the page API's own backend.
+- **IPv6 in hardware** - counted as IPv4 is by the code; the first lab had no IPv6 to measure it with.
+- **the page's pictures** - it was opened in English and in Arabic on the second XGS 3300 on 2026-12-28; its
+  pictures are not taken yet.
 
 ## What is tested
 
-Away from an appliance (last run on 2026-12-25, with the self-check) - the checks, run under Python 3.14
-and PHP 8.5:
+Away from an appliance (last run on 2026-12-27) - the checks, run under Python 3.14 and PHP 8.5:
 
 - **pf's states** - `tools/test-states.py`, 33 checks, on `tools/fixtures/states-26.7.txt`, laid out as
-  phase 0's capture on the second XGS 3300 with every address a documentation one: each first line's
+  the first capture on the second XGS 3300 with every address a documentation one: each first line's
   protocol, its stack-side ends and the end that made it - through outbound NAT, a port forward, IPv6,
   GRE with no ports, an if-bound state, a redirect to 127.0.0.1 - one count for a connection's two
   states, bytes up from the end that made it, the ids with a gateway or route-to beside them, only the
   watched hosts' states read past their first line, the same answer with and without the quick look
   through, what a cut kills, and 100,000 states read;
-- **the count, the cycles and the block** - `tools/test-account.py`, 195 checks with a stand-in pfctl and
-  firewall: the settings from a `config.xml` - the minute threshold left empty among them - the hosts
+- **the count, the cycles and the block** - `tools/test-account.py`, 225 checks with a stand-in pfctl and
+  firewall: the settings from a `config.xml` - the minute threshold left empty among them - one that is
+  being saved, empty or cut short as it is read, waited for by the minute's read, `--flush`, `--gone` and
+  the page's status, five seconds at most, and one that stays so said to be unreadable - the hosts
   taken and refused, the cycles in UTC and around the clock changes of Europe/Berlin, America/New_York,
   America/Santiago (which changes at midnight) and America/Havana (whose 00:00 comes twice), what a
   connection gained, a connection begun since, one older, a tuple reused, a state ending first, a
@@ -299,10 +302,11 @@ and PHP 8.5:
   nothing kept, and a step that raises or is late said as it is - the connections dropped until their
   senders stop, and what frees them - the firewall's own address never blocked, a MAC's addresses
   changing, the alias missing or not the plugin's, the owner's alias of that name never emptied, pfctl
-  refusing, off, a CARP backup, the reset, the command line and its lock, a read waiting for the lock
+  refusing - and what the log says of who went over in each, blocked or not and why - off, a CARP backup,
+  the reset, the command line and its lock, the counts that cannot be written, a read waiting for the lock
   while the removal takes its directory, the table taken out of pf by an Apply with Quotas off once pf
   lets go of it - 30 seconds at most - the page's status;
-- **users, groups, start days and alerts** - `tools/test-people.py`, 73 checks with a stand-in pfctl and
+- **users, groups, start days and alerts** - `tools/test-people.py`, 74 checks with a stand-in pfctl and
   os-useridentity's `uid_` tables: a quota's kind and the row of os-useridentity it names - gone, of the
   wrong kind, off there, its alias not a table - and a `config.xml` of the first part read as before; a
   week from each weekday, a month from the 15th and from the 31st, February in a leap year, December into
@@ -316,7 +320,8 @@ and PHP 8.5:
   cycle, the over one alone when one read does both, again after a Reset and in the next cycle, none with
   Alerts off or without os-netreport, the file in os-netreport's form and written whole, an outbox that
   cannot be written said and tried again, old files and more than 100 taken away at every read, with no
-  new alert too, the over alert saying since when it is blocked, and written after the cut with the
+  new alert too, both saying that no host is blocked, and why, while the alias is missing, the over alert
+  saying since when it is blocked, and written after the cut with the
   volume the page gives - what the cut's second look at pf counted in it - and a quota that count took
   past its limit given no near alert, its over one going alone at the next read - and the page's
   status of users and groups;
@@ -330,37 +335,42 @@ and PHP 8.5:
   owner's rules, the rest blocked, none of it with hosts' quotas only, os-useridentity off or missing, the
   portal's source off, or no domain controller that is an IPv4 address, one row and one zone as
   config.xml's legacy array holds them;
-- **the alias** - `tools/test-aliases.php`, 28 checks, with stand-ins for OPNsense's Alias model and
+- **the alias** - `tools/test-aliases.php`, 29 checks, with stand-ins for OPNsense's Alias model and
   os-xgs-npu's XGS model: made, refreshed, switched off where a rule names it, removed, the owner's of the
   same name left; the cut list keeping the owner's entries, the alias put there once and recorded, not
-  put back once the owner took it out; and `aliases.php` run as configd runs it;
+  put back once the owner took it out; and `aliases.php` run as configd runs it, `config.xml` locked before
+  it reads anything of it;
 - **the model** - `tools/test-model.php`, 49 checks: the hosts taken and refused, a host's row without a
   host, a user's or a group's without its os-useridentity row, a limit required, minutes within the cycle,
   the model's XML in step with the scripts - the minute threshold with no default written, empty being the
   scripts' own value; the kinds, the weekdays and the month's days; Near the limit and the alerts by
   default; the relation to os-useridentity's own rows; and no field named as one of OPNsense's legacy list
   tags (`user`, `group`, `alias` among them), which its legacy parser would read as a list;
-- **the page's API** - `tools/test-mvc.php`, 19 checks: the status, Apply's order on and off, the Reset
-  and its id, the rows and their fields;
-- **the page's script** - `tools/test-page.py`, 36 checks, under node with a stand-in jQuery: the cards,
+- **the page's API** - `tools/test-mvc.php`, 23 checks: the status, Apply's order on and off, a filter
+  reload that did not finish said, the Reset and its id, the rows and their fields;
+- **the page's script** - `tools/test-page.py`, 39 checks, under node with a stand-in jQuery: the cards,
   the quiet lines - the cut at the read that blocks, in hardware first or not, quota_over taken out of
   XGS: Settings' cut list or not yet put there, and what each says; os-useridentity missing for a quota of
   a user or a group, os-netreport missing for the alerts - the grid's formatters - a user's and a group's
   addresses, one gone from os-useridentity, the cycle with its start day - Reset asking
-  first, Apply from each tab, the markup and the script in step, and the note under the grid on the
-  overshoot and the block;
-- **the installation** - `tools/test-install.py`, 41 checks, the installer, the removal - an alert not yet
+  first, Apply from each tab, what both say of each answer, a call that failed among them, the markup and
+  the script in step, and the note under the grid on the overshoot and the block;
+- **the installation** - `tools/test-install.py`, 47 checks, the installer, the removal - an alert not yet
   sent taken away with the state - the package's
   scripts, `place-menu.sh` and the boot's hook in a temporary root: every file laid down with its mode and
   taken away, the menu at XGS 62 or under Firewall, nothing copied with a syntax error, the table taken
-  out of pf - once pf lets go of it, 30 seconds at most, by the package's removal as by the uninstaller's -
+  out of pf - once pf lets go of it, 30 seconds at most, by the package's removal as by the uninstaller's,
+  and once a `config.xml` that is being saved is whole and no longer names the alias -
   nothing done by the old package in an upgrade, cron's line and the boot's hook gone before a
   read in progress is ended, the removal's `configctl quota leave` before the alias goes, a read ended
   again before the state goes, and every configd action the scripts and the page's API ask for in the
   plugin's actions file;
-- **the self-update** - `tools/test-self-update.py`, 45 checks, as os-blocklists has it;
-- **the strings** - `tools/check-strings.py`: each of the 122 strings the GUI shows is in `source.json`;
-  all 122 have their Arabic in opnsense-arabic's main;
+- **how a release is laid down** (2026-12-27) - `tools/test-copy-files.py`, 41 checks: each file whole, by a
+  rename, and none of them where the disk has no room for all; the release keys it holds and no other; and what
+  the package's removal takes of a release installed over it;
+- **the self-update** - `tools/test-self-update.py`, 49 checks, as os-blocklists has it;
+- **the strings** - `tools/check-strings.py`: each of the 123 strings the GUI shows is in `source.json`;
+  all 123 have their Arabic in opnsense-arabic's main;
 - **the rest** - every installed file removed by the uninstaller (`tools/check-uninstall.sh`), `php -l`,
   `py_compile` and pyflakes, `sh -n`, XML and JSON, nothing private, no Arabic in the code, every source
   file's SPDX, copyright and origin lines, `contract.json` against OPNsense's core; and, by hand, the page
@@ -499,7 +509,19 @@ the second XGS 3300, then on OPNsense 26.7.10p1, with two addresses of the bench
 A quota that the cut's count takes past its limit, given no near alert and its over alert at the next
 read, needs two quotas on one address: it ran with the stand-ins only (above).
 
-Not tested: what Not yet, and why lists (above).
+On the second XGS 3300 on 2026-12-29, with OPNsense 26.7.11, 1.0.4 first and then this code, with a quota of
+1 MB a day for a host of the lab that fetched 6 MB:
+
+- **the alias switched off** - nobody was blocked with either; 1.0.4 wrote "1 address(es) blocked until its
+  cycle starts again" in the log and "blocked until their cycle starts again" on the page's first card, this
+  code "1 address(es) not blocked: the alias quota_over is switched off or no longer External", and the card
+  counts the quotas; after Apply the host was in pf's table and its 4 open connections were cut, with both;
+- **a change another page saved while Apply waited for it** - gone with 1.0.4, kept with this code;
+- **Reset while another read ran** - 1.0.4 had said nothing on the page after 56 seconds, this code said
+  "another read was still running" after 50;
+- **Apply without configd** - 1.0.4 "Nothing to change in the alias.", this code "No answer could be read.".
+
+Not tested: what Not yet, and why lists (above), and a full disk on an appliance.
 
 ## Installation
 
@@ -515,7 +537,8 @@ sh install/install.sh
 It checks the PHP with `php -l` and the Python with `py_compile` before anything is copied, copies
 `src/` onto `/usr/local`, puts the page in the menu (`place-menu.sh`: XGS with os-xgs-npu, Firewall
 without), and does what the page's Apply does. Nothing is counted or blocked until it is turned on in
-Settings and quotas are given. Safe to run again: the settings in config.xml and the counts are kept. No
+Settings and quotas are given. Safe to run again: the settings in config.xml and the counts are kept, and
+where the disk has no room for the new files, the ones before stay as they were. No
 package is needed beside it: pfctl, Python and PHP are OPNsense's own. On an XGS 3300, short connections
 in hardware are counted with os-xgs-npu from its pull request #1191 on.
 
@@ -567,7 +590,8 @@ update, the firewall short of memory or room - is no failure: every part stays a
 a line in the system log says so, and the next hour looks again. What still fails after three hours of that,
 with the library still left out, has failed.
 
-The self-checks of all the plugins installed look one after another, never all at once. The record of the
+The self-checks of all the plugins installed look one after another, so that they do not load the firewall
+together; one that has waited half an hour for its turn looks all the same. The record of the
 last one is `/var/db/os-quota/selfcheck.json`. It cannot see what no file and no command shows - how OPNsense
 behaves with real traffic - which os-xgs-npu's behaviour tests look at on a lab appliance before a release
 reaches anyone.

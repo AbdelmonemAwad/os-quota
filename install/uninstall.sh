@@ -25,6 +25,13 @@ rm -f /usr/local/etc/rc.syshook.d/start/50-quota-selfcheck \
     /usr/local/etc/rc.syshook.d/update/50-quota-selfcheck \
     /usr/local/etc/cron.d/quota-selfcheck \
     /usr/local/opnsense/mvc/app/library/OPNsense/System/Status/QuotaSelfCheckStatus.php
+# pkg keeps a file it finds in the place of one of its own as <name>.pkgsave, and cron and OPNsense's hooks run
+# whatever lies in their folders: such a copy of a file of the plugin's is taken away.
+rm -f /usr/local/etc/cron.d/quota.pkgsave \
+    /usr/local/etc/cron.d/quota-selfcheck.pkgsave \
+    /usr/local/etc/rc.syshook.d/start/50-quota-selfcheck.pkgsave \
+    /usr/local/etc/rc.syshook.d/start/70-quota.pkgsave \
+    /usr/local/etc/rc.syshook.d/update/50-quota-selfcheck.pkgsave
 # selfcheck: end
 
 # The minute's run and the boot's read first, so that neither starts a read while the plugin goes - cron
@@ -65,7 +72,16 @@ configctl cron restart > /dev/null 2>&1 || true
 # something names it - is OPNsense's to keep. The reload above may still be loading the rules without the
 # hook when this looks - on the second XGS 3300 (2026-11-20) the table was still a rule's then, and stayed
 # in pf - so pf is given 30 seconds at most to let go of it first.
-if ! grep -q "<name>quota_over</name>" /conf/config.xml 2> /dev/null; then
+# config.xml says whether the alias is still there, once it is whole: a save empties the file and writes it
+# again (OPNsense's Config::save()), and an alias is not gone because the file is empty. It is given 5
+# seconds to have its end; without one the table stays.
+for second in 0 1 2 3 4 5; do
+    [ ${second} -eq 0 ] || sleep 1
+    awk '/<name>quota_over<\/name>/ { named = 1 } /<\/opnsense>/ { whole = 1 }
+        END { exit whole ? named + 0 : 2 }' /conf/config.xml 2> /dev/null && named=0 || named=$?
+    [ ${named} -eq 2 ] || break
+done
+if [ ${named} -eq 0 ]; then
     waited=0
     while [ ${waited} -lt 30 ] && /sbin/pfctl -v -s Tables 2> /dev/null |
         awk '$2 == "quota_over" && $1 ~ /r/ { used = 1 } END { exit !used }'; do

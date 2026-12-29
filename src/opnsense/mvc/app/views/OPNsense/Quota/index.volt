@@ -122,7 +122,7 @@
         }
 
         /*
-         * Four cards (the plan's): the hosts over a quota, those near one, what the quotas counted in their
+         * Four cards: the hosts over a quota, those near one, what the quotas counted in their
          * cycles, and the last error. A fifth where os-xgs-npu is installed and does not give pf the
          * hardware's counts: then a connection in hardware is counted for its first packets only.
          */
@@ -141,9 +141,13 @@
             const c = data.counts || {};
             const on = !!data.enabled;
             const last = data.last || {};
+            const alias = data.alias;
+            /* a host over its quota is blocked only through the plugin's own alias, on and External: without
+               it the line below the cards, or the last error, says that none is */
+            const blocks = !!alias && alias.ours && alias.enabled && alias.external;
             $cards.append(card(!on ? '' : (c.over ? 'bad' : 'ok'), 'fa-ban', "{{ lang._('Over quota') }}",
                 on ? count(c.over) : "{{ lang._('off') }}",
-                on ? (c.over ? "{{ lang._('blocked until their cycle starts again') }}" :
+                on ? (c.over && blocks ? "{{ lang._('blocked until their cycle starts again') }}" :
                     count(c.quotas) + ' ' + "{{ lang._('quotas counted') }}") : "{{ lang._('nothing is counted or blocked') }}"));
             $cards.append(card(on && c.near ? 'warn' : '', 'fa-hourglass-half', "{{ lang._('Near the limit') }}",
                 on ? count(c.near) : '-', data.near_percent + ' % ' + "{{ lang._('or more of a quota') }}"));
@@ -158,7 +162,6 @@
                     "{{ lang._('XGS: Settings, Count hardware traffic in pf, is off: a connection in hardware is counted for its first packets only - 0.001 % of a 4.1 GB transfer in the lab.') }}"));
             }
 
-            const alias = data.alias;
             /* the plugin's alias, not in XGS: Settings' cut list: taken out by the owner (recorded), when
                nothing is cut, or not put there yet - os-xgs-npu installed since the last Apply - when the
                read that blocks a host cuts all the same */
@@ -241,7 +244,12 @@
                             btnOKLabel: "{{ lang._('Reset') }}",
                             callback: function (yes) {
                                 if (yes) {
-                                    ajaxCall('/api/quota/service/reset/' + uuid, {}, function () {
+                                    ajaxCall('/api/quota/service/reset/' + uuid, {}, function (data) {
+                                        /* done where the answer says what was reset: another read still running,
+                                           or a config.xml that cannot be read, leaves the count as it is */
+                                        const done = !!data && Array.isArray(data.reset);
+                                        $('#qt-reset-result').text(plain(done ? '' : (data && (data.error || data.message)) ||
+                                            "{{ lang._('No answer could be read.') }}")).toggle(!done);
                                         refresh();
                                     });
                                 }
@@ -340,10 +348,12 @@
             const go = function () {
                 ajaxCall('/api/quota/service/reconfigure', {}, function (data) {
                     done();
-                    const lines = (data && data.changes ? data.changes : []).concat(data && data.notes ? data.notes : [])
-                        .concat(data && data.errors ? data.errors : []);
-                    $result.attr('class', data && data.status === 'ok' ? 'text-muted' : 'alert alert-danger')
-                        .text(plain(lines.length ? lines.join(' · ') : "{{ lang._('Nothing to change in the alias.') }}")).show();
+                    const ok = !!data && data.status === 'ok';
+                    const lines = (data && data.error ? [data.error] : []).concat(data && data.changes ? data.changes : [])
+                        .concat(data && data.notes ? data.notes : []).concat(data && data.errors ? data.errors : []);
+                    $result.attr('class', ok ? 'text-muted' : 'alert alert-danger')
+                        .text(plain(lines.length ? lines.join(' · ') : (ok ? "{{ lang._('Nothing to change in the alias.') }}" :
+                            "{{ lang._('No answer could be read.') }}"))).show();
                     refresh();
                 });
             };
@@ -439,6 +449,7 @@
         <div class="qt-foot">
             <button id="applyQuotasAct" class="btn btn-primary" type="button"><b>{{ lang._('Apply') }}</b> <i id="qt-quotas-progress"></i></button>
             <div id="qt-quotas-result" style="display: none; padding-top: 10px;"></div>
+            <div id="qt-reset-result" class="alert alert-danger" role="alert" style="display: none; margin-top: 10px;"></div>
         </div>
     </div>
     <div id="settings" class="tab-pane">

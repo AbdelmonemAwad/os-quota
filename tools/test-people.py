@@ -8,7 +8,7 @@
 # this file or any part of it as its input. Each such work keeps these lines and the BSD-2-Clause
 # licence text, as the licence's first condition requires. Removing, shortening or rewording these
 # lines, or presenting such a work without them, infringes the author's copyright.
-"""Phase 2 (src/opnsense/scripts/quota: settings.py, cycles.py, account.py, status.py): quotas for the users
+"""Users and groups (src/opnsense/scripts/quota: settings.py, cycles.py, account.py, status.py): quotas for the users
 and groups of os-useridentity, the cycles from a start day the owner chooses, and the alerts before the
 limit left for os-netreport - with stand-ins for pfctl (its states, quota_over and os-useridentity's uid_
 tables) and the firewall's interfaces. Every address a documentation one.
@@ -17,10 +17,10 @@ What is checked:
   - settings: a quota's kind - host, user, group - and the row of os-useridentity it names, by uuid: its
     name, its table, whether it is on there (the row and os-useridentity both); a row gone, a group named
     as a user, an alias that is not a uid_ table; the start days; Near the limit and Alerts, their
-    defaults; a config.xml of phase 1 read as before;
+    defaults; a config.xml of the first release read as before;
   - the cycles: a week from each weekday, a month from the 15th, from the 31st (the month's last day
     where it has fewer), February in a leap year, December into January; the spec a cycle is known by -
-    phase 1's for the default days; through the clock changes of four zones - America/Havana's 00:00 twice;
+    the first release's for the default days; through the clock changes of four zones - America/Havana's 00:00 twice;
   - a user's quota: the addresses its table holds counted together, one table read once a read for two
     quotas, the firewall's own and link-local addresses left out, the user over its quota with every
     address blocked, an address passing to another user out of the table, a new logon's address blocked
@@ -29,7 +29,7 @@ What is checked:
     table pf does not have, a row gone: nothing counted, nothing blocked; a host quota and a user quota on
     one address each counting it;
   - the kept state: a row given another user, or turned from a host into a user, starts anew; a changed
-    start day starts a new cycle; a phase 1 state of a week or a month goes on with the default days;
+    start day starts a new cycle; a state of the first release, a week's or a month's, goes on with the default days;
   - the alerts: one at Near the limit, once a cycle; one when over - alone when one read does both; again
     in the next cycle and after a Reset; none with Alerts off, none without os-netreport (and not marked,
     so one goes when it comes); Near the limit at 50 %; the file as os-netreport reads os-xgs-npu's, written
@@ -229,7 +229,7 @@ with tempfile.TemporaryDirectory() as tmp:
                      '<quota uuid="%s"><enabled>1</enabled><host>192.0.2.10</host><volume>10</volume><minutes/>'
                      '<cycle>month</cycle><description/></quota></quotas></Quota></OPNsense></opnsense>' % U1)
     got = settings.read(config)
-    check('settings: a config.xml of phase 1 - a host\'s quota, the default days, Near 80 %, Alerts on',
+    check('settings: a config.xml of the first release - a host\'s quota, the default days, Near 80 %, Alerts on',
           (got['quotas'][0]['kind'], got['quotas'][0]['host'], got['quotas'][0]['week_day'], got['quotas'][0]['month_day'],
            got['near'], got['alerts']), ('host', ('address', '192.0.2.10'), 1, 1, 0.8, True))
     with open(config, 'w', encoding='utf-8') as handle:
@@ -262,7 +262,7 @@ check('a month from the 31st: April\'s 30th', cycles.current('month', utc(2027, 
 check('a month from the 30th: February in a leap year', cycles.current('month', utc(2028, 3, 1), 1, 30),
       (utc(2028, 2, 29), utc(2028, 3, 30)))
 check('a day: the start days change nothing', cycles.current('day', now, 3, 15), (utc(2026, 11, 20), utc(2026, 11, 21)))
-check('the spec of a cycle: phase 1\'s for the default days, the day where another',
+check('the spec of a cycle: the first release\'s for the default days, the day where another',
       [cycles.spec('day', 3, 15), cycles.spec('week'), cycles.spec('week', 3), cycles.spec('month', 1, 1),
        cycles.spec('month', 7, 15), cycles.spec('week', 9, 40)],
       ['day', 'week', 'week:3', 'month', 'month:15', 'week'])
@@ -407,7 +407,7 @@ old = {'quotas': {U1: {'host': 'address 192.0.2.40', 'cycle': 'week', 'start': u
                        'since': t0 - 3600, 'up': 7 * MB, 'down': 0, 'minutes': 0, 'over': False, 'why': []}},
        'conns': {}, 'at': t0 - 60}
 account.tick(old, conf(quota(U1, kind='host', host='192.0.2.40', volume=10 * MB, cycle='week')), OURS, pf2, fw, t0)
-check('a phase 1 state of a week: the same cycle with the default days, its count kept',
+check('a state of the first release, of a week: the same cycle with the default days, its count kept',
       (old['quotas'][U1]['up'] >= 7 * MB, old['quotas'][U1]['start'], old['quotas'][U1]['cycle']),
       (True, utc(2026, 11, 16), 'week'))
 
@@ -548,6 +548,28 @@ with tempfile.TemporaryDirectory() as tmp:
     step(2000, 120, conf(qf, alerts=False), fwn)
     check('with no new alert, os-netreport gone or Alerts off: a file left a day goes at the next read, a newer one stays',
           (left_old, files()), (['quota-left-1-near.json', 'quota-left-1-over.json'], ['quota-left-1-over.json']))
+    # no block in force: the alerts say so, and why
+    for n in files():
+        os.unlink(os.path.join(outbox, n))
+    st = {}
+    texts = []
+    for at, down in ((0, 0), (60, 9 * MB), (120, 11 * MB)):
+        pf3.text = conn('192.0.2.50', 42000, 0, down, 900 + at, '0020')
+        account.tick(st, conf(qf), None, pf3, fwn, t0 + at)
+        for n in files():
+            with open(os.path.join(outbox, n), encoding='utf-8') as handle:
+                record = json.load(handle)
+            texts.append((record['subject'], record['text']))
+            os.unlink(os.path.join(outbox, n))
+    check('the alias quota_over missing: the near and the over alert say that no host is blocked, and why', texts, [
+        ('Near its quota: user fay',
+         'user fay has used 90 % of its quota this cycle (9.0 MB of 10.0 MB, 1 of 100 minutes of use). No host is blocked '
+         'now: the alias quota_over is not in Firewall: Aliases - Apply makes it; its cycle starts again at 2026-11-21 '
+         '00:00.'),
+        ('Over its quota, not blocked: user fay',
+         'user fay is over its quota this cycle (11.0 MB of 10.0 MB, 2 of 100 minutes of use) and is not blocked: the alias '
+         'quota_over is not in Firewall: Aliases - Apply makes it. Once that is put right it is blocked until its cycle '
+         'starts again at 2026-11-21 00:00 or its count is reset on the Quotas page.')])
     # written after the cut: what the cut's look at pf counted (last_counts()) is in the over alert, as on the
     # page - until 2026-11-30 the alert was written before it, and gave less by that much
     for n in files():

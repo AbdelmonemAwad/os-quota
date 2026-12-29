@@ -10,7 +10,7 @@
 # licence text, as the licence's first condition requires. Removing, shortening or rewording these
 # lines, or presenting such a work without them, infringes the author's copyright.
 #
-"""The quotas' count, once a minute from cron (settled point 2: the plan's minute; what a minute misses
+"""The quotas' count, once a minute from cron (what a minute misses
 is measured, not guessed), and when the page's Apply or Reset asks.
 
 Each read:
@@ -22,7 +22,7 @@ Each read:
      user between two reads is counted for the new one from the last read on;
   2. pf's states read once (states.py), one count per connection, only those of a watched address;
   3. what each connection moved since the last read added to each quota whose host is one of its ends -
-     every byte, to and from the firewall itself too (settled point 8). A connection the last read did
+     every byte, to and from the firewall itself too. A connection the last read did
      not see counts whole when it began since then; one older than that - there before the quota was, or
      before the plugin was turned on - counts from here on, never what it carried before;
   4. a minute of use (the time quota) is a minute of the clock in which the host moved more than the
@@ -30,8 +30,9 @@ Each read:
   5. a quota whose cycle has turned starts again from nothing: its host passes again. A cycle is a day, a
      week from the weekday the owner chose, or a month from the day of the month he chose (cycles.py);
      changing a quota's cycle or its start day starts its count again, as a new cycle;
-  6. the addresses of every host over a quota put in the table, the others taken out (enforce.py), and
-     the connections such a host has open cut by this read, at once (settled point 6): on the coprocessor
+  6. the addresses of every host over a quota put in the table, the others taken out (enforce.py) - the log
+     says who went over, and that they are blocked only where the table holds them - and
+     the connections such a host has open cut by this read, at once: on the coprocessor
      first where os-xgs-npu is installed, and taken out of hardware there with their pf states still
      standing where its "Count hardware traffic in pf" is on, which gives those states the coprocessor's
      last counts; then pf's states read again, what the connections gained since step 2 counted
@@ -49,7 +50,7 @@ Everything is kept in /var/db/os-quota/state.json after each read - the counts o
 read's per-connection counts - so a restart or a boot in the middle of a cycle loses no count and counts
 nothing twice; a boot then fills the table again (rc.syshook.d/start/70-quota).
 
-On a CARP backup nothing is counted or blocked: the master counts (settled point 15's starred choice).
+On a CARP backup nothing is counted or blocked: the master counts.
 Off, nothing is counted and the table is emptied; the cycle's counts are kept. The table is emptied only
 when it is the plugin's: no alias of its name, or the plugin's own - an alias quota_over that is the
 owner's holds his addresses, never touched here.
@@ -98,6 +99,7 @@ NEAR = settings.NEAR_PERCENT / 100.0     # the page's "near the limit" when Sett
 WAIT = 50               # seconds a read waits for another one to end
 CLOCK = 3600            # seconds: a kept cycle that begins further than this ahead of the clock was begun by a
                         # clock that ran ahead
+ERROR_STANDS = 86400    # seconds the page's last error stays after it last came
 UUID = re.compile(r'^[0-9a-fA-F-]{36}$')
 
 
@@ -126,6 +128,17 @@ def save(state, path=STATE):
     with open(tmp, 'w', encoding='utf-8') as handle:
         json.dump(state, handle, sort_keys=True)
     os.replace(tmp, path)
+
+
+def keep(state, answer, path):
+    """The state written. Where it cannot be - the disk is full - the answer and the system log say so, and the next
+    read goes on from the state before: the table is made from the counts all the same, and a reset is not done."""
+    try:
+        save(state, path)
+    except OSError as error:
+        answer.pop('reset', None)
+        answer.update(status='failed', message='the counts could not be kept: %s' % error)
+        log(answer['message'], error=True)
 
 
 class Firewall:
@@ -326,9 +339,9 @@ def size(n):
     return '%d B' % n if unit == 'B' else '%.*f %s' % (0 if value >= 100 else 1, value, unit)
 
 
-def alert_record(q, qs, event, now):
+def alert_record(q, qs, event, now, held_up=''):
     """One alert for os-netreport's outbox: {"source", "kind", "at", "subject", "text", "facts"}, the form
-    it takes from os-xgs-npu's."""
+    it takes from os-xgs-npu's. held_up: why its host is not blocked, '' where the block holds."""
     used = qs.get('up', 0) + qs.get('down', 0)
     parts = []
     if q['volume']:
@@ -338,15 +351,20 @@ def alert_record(q, qs, event, now):
     what = ', '.join(parts)
     until = time.strftime('%Y-%m-%d %H:%M', time.localtime(qs['end']))
     percent = int(share(q, qs) * 100)
-    if event == 'over':
+    if event == 'over' and held_up:
+        subject = 'Over its quota, not blocked: %s' % name(q)
+        text = ('%s is over its quota this cycle (%s) and is not blocked: %s. Once that is put right it is blocked until '
+                'its cycle starts again at %s or its count is reset on the Quotas page.' % (name(q), what, held_up, until))
+    elif event == 'over':
         subject = 'Over its quota, blocked: %s' % name(q)
         since = time.strftime('%Y-%m-%d %H:%M', time.localtime(qs.get('over_at') or now))
         text = ('%s is over its quota this cycle (%s), blocked since %s, until its cycle starts again at %s or its '
                 'count is reset on the Quotas page.' % (name(q), what, since, until))
     else:
         subject = 'Near its quota: %s' % name(q)
-        text = ('%s has used %d %% of its quota this cycle (%s). It is blocked when it reaches the limit; its '
-                'cycle starts again at %s.' % (name(q), percent, what, until))
+        then = 'No host is blocked now: %s' % held_up if held_up else 'It is blocked when it reaches the limit'
+        text = ('%s has used %d %% of its quota this cycle (%s). %s; its cycle starts again at %s.'
+                % (name(q), percent, what, then, until))
     return {'source': 'os-quota', 'kind': 'quota', 'at': int(now), 'subject': subject, 'text': text,
             'facts': {'event': event, 'quota': name(q), 'for': label(q), 'kind': q.get('kind', 'host'),
                       'used': used, 'volume': q['volume'] or 0, 'minutes': qs.get('minutes', 0),
@@ -377,7 +395,7 @@ def tidy_outbox(outbox, now, room=0):
                 pass
 
 
-def leave_alert(fw, q, qs, event, now):
+def leave_alert(fw, q, qs, event, now, held_up=''):
     """The alert written to the outbox, whole or not at all (a temporary file renamed, as os-netreport
     takes only *.json). Its name holds the quota, the cycle and the event, so it is one a cycle."""
     os.makedirs(fw.outbox, mode=0o750, exist_ok=True)
@@ -385,11 +403,11 @@ def leave_alert(fw, q, qs, event, now):
     base = 'quota-%s-%d-%s' % (q['uuid'], int(qs.get('start') or 0), event)
     tmp = os.path.join(fw.outbox, '.' + base + '.tmp')
     with open(tmp, 'w', encoding='utf-8') as handle:
-        json.dump(alert_record(q, qs, event, now), handle, sort_keys=True)
+        json.dump(alert_record(q, qs, event, now, held_up), handle, sort_keys=True)
     os.replace(tmp, os.path.join(fw.outbox, base + '.json'))
 
 
-def alerts(state, conf, fw, q, qs, now):
+def alerts(state, conf, fw, q, qs, now, held_up=''):
     """Settings' Alerts, where os-netreport is installed to send them: when the quota first reaches the
     near share this cycle, and when it first goes over - the over one alone when one read does both. An
     alert is marked sent once it is in the outbox; one that could not be written is tried at the next
@@ -411,7 +429,7 @@ def alerts(state, conf, fw, q, qs, now):
     if event is None:
         return 0
     try:
-        leave_alert(fw, q, qs, event, now)
+        leave_alert(fw, q, qs, event, now, held_up)
     except OSError as error:
         note_error(state, 'an alert for os-netreport could not be written: %s' % error, now)
         return 0
@@ -441,9 +459,18 @@ def note_error(state, message, now):
     state['error'] = {'at': int(now), 'message': message, 'logged': logged}
 
 
+def forget_error(state, now):
+    """An error that has not come again for a day is over. The page kept the last one for as long as no other
+    came: with quotas off, one of 2026-11-29 still stood on the lab's XGS 3300 on 2026-12-27."""
+    last = state.get('error')
+    at = last.get('at') if isinstance(last, dict) else None
+    if last is not None and not (isinstance(at, (int, float)) and at - CLOCK <= now <= at + ERROR_STANDS):
+        state.pop('error')
+
+
 def cut_here(fresh, conf, alias, project):
     """Which of `fresh` - addresses the table has just gained, or holds on the first read after a pause -
-    this read cuts: every one, at once, with os-xgs-npu or without it (settled point 6) - on the
+    this read cuts: every one, at once, with os-xgs-npu or without it - on the
     coprocessor first where it is installed (enforce.drop_in_hardware()).
 
     With os-xgs-npu, XGS: Settings' cut list holds quota_over too, and lists_cut.py cuts what it takes as
@@ -488,6 +515,14 @@ def hand_back(state, answer, fw, left, held, leaving=False):
     elif released:
         log('%d connection(s) of %d host address(es) no longer blocked handed back from hardware'
             % (released, len(addresses)))
+
+
+def over_said(q, why, addresses, held_up):
+    """The system log's line for a quota a read finds over: its addresses blocked - or those the table does not
+    hold, and why (held_up)."""
+    return '%s: over its %s quota - %d address(es) %s' % (
+        name(q), ' and '.join(why), len(addresses),
+        'not blocked: %s' % held_up if held_up else 'blocked until its cycle starts again')
 
 
 def cut_said(cut, hosts, dropped, taken=None, counted=0):
@@ -634,6 +669,7 @@ def tick(state, conf, alias, pf, fw, now):
     if previous and previous > now:
         previous = None             # a clock set back: the last read's time says nothing of what is new
     over = set()
+    newly = []                      # the quotas this read finds over, and the limits they reached
     for q in on:
         qs = quota_state(state, q, now)
         qs['addresses'] = sorted(wanted[q['uuid']])
@@ -649,8 +685,7 @@ def tick(state, conf, alias, pf, fw, now):
         why = judge(q, qs)
         if why and not qs['over']:
             qs['over_at'] = int(now)
-            log('%s: over its %s quota - %d address(es) blocked until its cycle starts again' %
-                (name(q), ' and '.join(why), len(wanted[q['uuid']])))
+            newly.append((q, why))
         qs['over'] = bool(why)
         qs['why'] = why
         if why:
@@ -666,25 +701,38 @@ def tick(state, conf, alias, pf, fw, now):
 
     # 6. the block, and the cut where this plugin does it. state['over'] is what the plugin put in the table
     # - the addresses it empties when turned off - so only a table it wrote changes it; state['blocking'],
-    # whether the last read's table and rules were in force.
+    # whether the last read's table and rules were in force. holds: which of the hosts over their quota that
+    # table holds, None where no host is blocked; held_up: why one it does not hold is not blocked.
     resumed = not state.get('blocking')
     state['blocking'] = False
+    holds, held_up = None, ''
     if alias is None:
-        if over:
-            note_error(state, 'the alias %s is not in Firewall: Aliases - Apply makes it: no host is blocked' % settings.ALIAS, now)
+        held_up = 'the alias %s is not in Firewall: Aliases - Apply makes it' % settings.ALIAS
     elif not alias['ours']:
         state['over'] = []
-        if over:
-            note_error(state, 'an alias named %s that is not this plugin\'s is in Firewall: Aliases: no host is blocked'
-                       % settings.ALIAS, now)
+        held_up = 'an alias named %s that is not this plugin\'s is in Firewall: Aliases' % settings.ALIAS
     elif not alias['enabled'] or alias['type'] != 'external':
-        if over:
-            note_error(state, 'the alias %s is switched off or no longer External: no host is blocked' % settings.ALIAS, now)
+        held_up = 'the alias %s is switched off or no longer External' % settings.ALIAS
     else:
         known = len(pf.errors)
         result = enforce.sync(pf, over)
         added, removed = result if result else ([], [])
         answer['added'], answer['removed'] = len(added), len(removed)
+        holds = over
+        if len(pf.errors) > known:      # pfctl refused a change: what the table holds after it is asked
+            holds, held_up = over & (pf.show() or set()), '; '.join(pf.errors[known:])
+    if holds is None and over:
+        note_error(state, '%s: no host is blocked' % held_up, now)
+
+    def kept_off(q, is_over=True):
+        """Why the quota's host is not blocked, '' where it is - or, under its quota, would be once over it."""
+        return held_up if holds is None or (is_over and wanted[q['uuid']] - holds) else ''
+
+    # who went over, now that it is known whether the table holds them
+    for q, why in newly:
+        reason = kept_off(q)
+        log(over_said(q, why, wanted[q['uuid']] - (holds or set()) if reason else wanted[q['uuid']], reason))
+    if holds is not None:
         # what the table gained; and on the first read after a pause - the plugin on again, this firewall
         # master again - every host in it: what it opened while nothing here blocked it, or what pfsync
         # brought from the other firewall, is open still
@@ -730,7 +778,7 @@ def tick(state, conf, alias, pf, fw, now):
         for q in on:
             qs = state['quotas'][q['uuid']]
             if not qs['own']:
-                answer['alerts'] = answer.get('alerts', 0) + alerts(state, conf, fw, q, qs, now)
+                answer['alerts'] = answer.get('alerts', 0) + alerts(state, conf, fw, q, qs, now, kept_off(q, qs['over']))
     answer['over'] = len(over)
     return answer
 
@@ -812,6 +860,11 @@ def main(argv, pf=None, fw=None, config=None, path=STATE, lock=LOCK):
             return 0
         state = load(path)
         kept = json.dumps(state, sort_keys=True)
+        # the settings and the alias of one reading: with a save between two, an alias that is there would
+        # be taken for one that is not, and an owner's own table emptied or this plugin's killed
+        conf, alias = settings.both(config)
+        # after that reading, which waits for a save under way: a connection's age is taken from this moment
+        # back (moved()), and one begun since the last read would seem older than it
         now = time.time()
         if argv[1:2] in (['--flush'], ['--leave']):
             leaving = argv[1] == '--leave'
@@ -819,9 +872,9 @@ def main(argv, pf=None, fw=None, config=None, path=STATE, lock=LOCK):
             pause(state)
             answer = {'status': 'ok', 'emptied': None}
             emptied = None
-            if not settings.read(config)['read']:
+            if not conf['read']:
                 answer['note'] = 'config.xml could not be read: the table is left as it is'
-            elif not owned(settings.alias(config)):
+            elif not owned(alias):
                 answer['note'] = 'an alias named %s that is not this plugin\'s holds the table: left as it is' % settings.ALIAS
                 state['over'] = []
             else:
@@ -832,22 +885,23 @@ def main(argv, pf=None, fw=None, config=None, path=STATE, lock=LOCK):
             # what an earlier read could not hand back; at the removal once, as no read follows
             if emptied is not None or leaving:
                 hand_back(state, answer, fw, emptied if emptied is not None else mine, (), leaving=leaving)
-            save(state, path)
+            keep(state, answer, path)
             answer['errors'] = pf.errors
             print(json.dumps(answer))
             return 0
         if argv[1:2] == ['--gone']:
             killed = False
-            if settings.read(config)['read'] and settings.alias(config) is None:
+            if conf['read'] and alias is None:
                 killed = enforce.kill_table(pf)
             print(json.dumps({'status': 'ok', 'killed': killed, 'errors': pf.errors}))
             return 0
-        conf = settings.read(config)
         if not conf['read']:
             note_error(state, 'config.xml could not be read: nothing counted or changed', now)
-            save(state, path)
-            print(json.dumps({'status': 'failed', 'message': state['error']['message']}))
+            answer = {'status': 'failed', 'message': state['error']['message']}
+            keep(state, answer, path)
+            print(json.dumps(answer))
             return 0
+        forget_error(state, now)
         done = None
         if argv[1:2] == ['--reset']:
             which = argv[2] if len(argv) > 2 else ''
@@ -856,7 +910,7 @@ def main(argv, pf=None, fw=None, config=None, path=STATE, lock=LOCK):
                 return 0
             done = reset(state, which, conf)
         try:
-            answer = tick(state, conf, settings.alias(config), pf, fw, now)
+            answer = tick(state, conf, alias, pf, fw, now)
         except Exception as error:      # never fail the caller: cron or the page
             note_error(state, 'the read stopped: %s' % error, now)
             answer = {'status': 'failed', 'message': str(error)}
@@ -864,7 +918,7 @@ def main(argv, pf=None, fw=None, config=None, path=STATE, lock=LOCK):
             answer['reset'] = done
         # written only when something changed: off, a minute's run changes nothing and writes nothing
         if json.dumps(state, sort_keys=True) != kept:
-            save(state, path)
+            keep(state, answer, path)
         print(json.dumps(answer, sort_keys=True))
     return 0
 

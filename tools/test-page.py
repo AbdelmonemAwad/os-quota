@@ -19,7 +19,8 @@ shown when it should be, and what those of the cut say - os-useridentity missing
 group, os-netreport missing for the alerts; the grid's formatters - the host and a MAC's addresses, a user's and a
 group's with theirs, one gone from User Identity, the volume used of its limit, the minutes, the cycle and its end -
 with its start day - each state; the Reset command asking first, then calling the
-API with the row's id; Apply from each tab; every formatter the grid's columns name defined, and every
+API with the row's id, and what it says where the count was not reset; Apply from each tab, and what it says of
+each answer, one that did not come among them; every formatter the grid's columns name defined, and every
 element the script looks for by id on the page. And the page's standard (2026-11-22): the line that says the
 grid is empty, from each load of the grid's own - none, a search that found none, a row, none again, a call
 that failed - and the explanations, help blocks hidden until full help is on, with the tab's switch.
@@ -157,6 +158,10 @@ out.unlisted_new = show(Object.assign({}, base, { project: true, count_to_pf: tr
 out.backup = show(Object.assign({}, base, { role: 'backup' }));
 out.noalias = show(Object.assign({}, base, { alias: null }));
 out.notours = show(Object.assign({}, base, { alias: { ours: false, enabled: true, external: false } }));
+out.notblocking = [null, { ours: false, enabled: true, external: true }, { ours: true, enabled: false, external: true },
+    { ours: true, enabled: true, external: false }].map(function (alias) {
+        return show(Object.assign({}, base, { alias: alias })).cards[0];
+    });
 const people = Object.assign({}, base, { people: 2, identity: false, alerts: true, netreport: false,
     quotas: base.quotas.concat([
         { uuid: 'u4', applies: 'user', kind: 'user', host: 'alice', addresses: ['192.0.2.20', '192.0.2.21'], used: 0, minutes: 0,
@@ -203,11 +208,31 @@ out.cells = {
     under: f.state({}, { uuid: 'u3' }),
     missing: f.state({}, { uuid: 'zz' })
 };
+const RESET = '/api/quota/service/reset/u1', APPLY = '/api/quota/service/reconfigure';
 calls.length = 0;
 const button = new El('button');
 button.dataset['row-id'] = 'u1';
+answers[RESET] = { status: 'ok', reset: ['u1'] };
 g.commands.reset.method.call(button);
 out.reset = { dialogs: dialogs.slice(), calls: calls.slice() };
+/* each answer of a Reset, one of a call that failed - the request itself - among them */
+out.reset_said = [{ status: 'busy', message: 'another read was still running' }, { status: 'ok', reset: ['u1'] },
+    { status: 'failed', error: 'No answer could be read.' }, { status: 500 },
+    { status: 'failed', message: 'the read stopped: x', reset: ['u1'] }].map(function (answer) {
+        answers[RESET] = answer;
+        g.commands.reset.method.call(button);
+        const line = elements['qt-reset-result'];
+        return line.shown ? line.text() : null;
+    });
+out.apply_said = [{ status: 'ok', changes: [], notes: [] }, { status: 'ok', changes: ['quota_over: added'], notes: ['a note'] },
+    { status: 'failed', error: 'No answer could be read.' }, { status: 500 }, { status: 'failed', changes: [], errors: ['refused'] },
+    { status: 'failed', error: 'Filter reload did not finish. Error (1)', changes: ['quota_over: added'] }].map(function (answer) {
+        answers[APPLY] = answer;
+        elements['applyQuotasAct'].onclick.call(elements['applyQuotasAct']);
+        const line = elements['qt-quotas-result'];
+        return [line.attrs['class'], line.text()];
+    });
+answers[APPLY] = undefined;
 calls.length = 0;
 elements['applyQuotasAct'].onclick.call(elements['applyQuotasAct']);
 out.apply_quotas = calls.slice();
@@ -284,6 +309,8 @@ check('a CARP backup: said', out['backup']['quiet']['qt-backup'], True)
 check('no alias yet: said', (out['noalias']['quiet']['qt-noalias'], out['noalias']['quiet']['qt-notours']), (True, False))
 check('the owner\'s alias of that name: said', (out['notours']['quiet']['qt-notours'], out['notours']['quiet']['qt-noalias']),
       (True, False))
+check('one over its quota without the plugin\'s alias, on and External - missing, the owner\'s, switched off, another '
+      'type: counted, and not called blocked', out['notblocking'], [['bad', 'Over quota', '1', '3 quotas counted']] * 4)
 c = out['cells']
 check('the host: an address as it is; a MAC with its addresses; a MAC with none seen',
       [c['host_addr'], c['host_mac'], c['host_none']],
@@ -304,6 +331,15 @@ check('the state: over and why, since when; near and its share; under; a row the
 check('Reset: asked first, then the API with the row\'s id, then the page read again',
       out['reset'], {'dialogs': ['Reset the count'], 'calls': ['POST /api/quota/service/reset/u1', 'GET /api/quota/service/status',
                                                                 'reload grid-quotas']})
+check('Reset: another read still running, no answer, a call that failed - said; done: nothing said, a read that stopped '
+      'after it no failure of the Reset', out['reset_said'],
+      ['another read was still running', None, 'No answer could be read.', 'No answer could be read.', None])
+check('Apply: nothing to change, what changed, no answer, a call that failed, a refusal, the filter not reloaded - each '
+      'said, all but the first two as an error', out['apply_said'],
+      [['text-muted', 'Nothing to change in the alias.'], ['text-muted', 'quota_over: added · a note'],
+       ['alert alert-danger', 'No answer could be read.'], ['alert alert-danger', 'No answer could be read.'],
+       ['alert alert-danger', 'refused'],
+       ['alert alert-danger', 'Filter reload did not finish. Error (1) · quota_over: added']])
 check('Apply on the Quotas tab: no form saved, the Apply, the page read again', out['apply_quotas'],
       ['POST /api/quota/service/reconfigure', 'GET /api/quota/service/status', 'reload grid-quotas'])
 check('Apply on Settings: the form saved first', out['apply_settings'][:2],
@@ -319,7 +355,7 @@ ids = (set(re.findall(r'\bid="([\w-]+)"', MARKUP)) | set(re.findall(r"'apply_btn
 asked = set(re.findall(r"\$\('#([\w-]+)'\)", SCRIPT))
 check('every element the script looks for by id is on the page, or base_form\'s',
       sorted(asked - ids), [])
-# what the page says of the overshoot and the block is what README says: as measured (settled point 4), up to
+# what the page says of the overshoot and the block is what README says: as measured, up to
 # the read that blocks and cuts; DNS and the GUI left to the owner's rules
 note = re.search(r"lang\._\('(Each host is counted(?:[^'\\]|\\.)*)'\)", MARKUP).group(1)
 check('the note under the grid: the overshoot as measured, up to the read that blocks and cuts - no longer a '
