@@ -15,9 +15,9 @@
   - its own addresses (ifconfig -a), never counted as a host's and never blocked: a quota naming one, by
     mistake or through a MAC, would otherwise put the firewall's own address in the block table;
   - whether it is a CARP backup (ifconfig -a's carp lines): a backup holds pfsync's copies of the
-    master's states, so counting there would count the same traffic again (settled point 15's starred
-    choice: the master alone counts and blocks);
-  - which addresses each MAC has now (settled point 9's starred choice): OPNsense's own host discovery,
+    master's states, so counting there would count the same traffic again (the
+    master alone counts and blocks);
+  - which addresses each MAC has now: OPNsense's own host discovery,
     as configctl hostwatch dump gives it (scripts/interfaces/list_hosts.py -n), newest first, so an
     address another device took since is that device's, and only those seen in the last hour
     (--last-seen-window, in 26.7.9's script): an address no longer used carries nothing to count. Where

@@ -26,7 +26,7 @@
             </enabled>
             <!-- T of the time quota: a minute of use is one in which the host moved more than this many
                  kilobytes (1 KB = 1,000 bytes). Empty by default, and empty is settings.py's MINUTE_KB,
-                 100, PROVISIONAL: the plan takes it from a lab measurement of an idle real device on
+                 100, PROVISIONAL: it is to come from a lab measurement of an idle real device on
                  both appliances, not taken yet. No default is written here, so the value a release
                  takes from that measurement reaches every firewall whose owner did not type his own:
                  a default saved into config.xml would stay there. -->
@@ -45,8 +45,8 @@
                 <Required>N</Required>
                 <Mask>/^[0-9a-fA-F,-]{0,200}$/</Mask>
             </cut_added>
-            <!-- The page's "near the limit", and the alert before the limit (top-09): this share of a
-                 quota or more; 80, phase 1's fixed value, by default. -->
+            <!-- The page's "near the limit", and the alert before the limit: this share of a
+                 quota or more; 80 by default, the fixed value of the first release. -->
             <near_percent type="IntegerField">
                 <Required>Y</Required>
                 <Default>80</Default>
@@ -54,14 +54,14 @@
                 <MaximumValue>99</MaximumValue>
                 <ValidationMessage>A share from 1 to 99 %.</ValidationMessage>
             </near_percent>
-            <!-- An alert for os-netreport near the limit and over it (settled point 11, b): files in
+            <!-- An alert for os-netreport near the limit and over it: files in
                  /var/db/os-quota/alerts, written only where os-netreport is installed. -->
             <alerts type="BooleanField">
                 <Required>Y</Required>
                 <Default>1</Default>
             </alerts>
         </general>
-        <!-- A quota for a host (svc-4-03, svc-2-09), or for a user or a group of os-useridentity (top-09):
+        <!-- A quota for a host, or for a user or a group of os-useridentity:
              by volume, by minutes of use, or both, on a cycle from a start day the owner chooses. -->
         <quotas>
             <quota type="ArrayField">
@@ -69,7 +69,7 @@
                     <Required>Y</Required>
                     <Default>1</Default>
                 </enabled>
-                <!-- What the quota is for; a row of phase 1 has none, and is a host's. Not named user or
+                <!-- What the quota is for; a row of the first release has none, and is a host's. Not named user or
                      group: OPNsense's legacy config parser takes every element of those names for a list. -->
                 <kind type="OptionField">
                     <Required>Y</Required>
@@ -80,7 +80,7 @@
                         <group>Group</group>
                     </OptionValues>
                 </kind>
-                <!-- An address, IPv4 or IPv6, or a MAC (settled point 9's starred choice); Quota.php
+                <!-- An address, IPv4 or IPv6, or a MAC; Quota.php
                      checks it through library OPNsense\Quota\Host, and asks for it on a host's row. -->
                 <host type="TextField">
                     <Required>N</Required>
@@ -134,7 +134,7 @@
                         <month>Monthly, from its start day 00:00</month>
                     </OptionValues>
                 </cycle>
-                <!-- The start day the owner chooses (top-09): a weekly cycle's weekday, ISO 8601's numbers,
+                <!-- The start day the owner chooses: a weekly cycle's weekday, ISO 8601's numbers,
                      and a monthly cycle's day, the month's last where it has fewer (cycles.py). -->
                 <week_day type="OptionField">
                     <Required>Y</Required>

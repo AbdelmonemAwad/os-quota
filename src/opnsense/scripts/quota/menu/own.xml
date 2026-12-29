@@ -12,7 +12,7 @@
 <menu>
     <!--
         Where os-xgs-npu is not installed: under Firewall, beside Aliases and Rules, because this page
-        fills an alias and adds the rules that block on it (settled point 13). No order is given.
+        fills an alias and adds the rules that block on it. No order is given.
         place-menu.sh copies this file, or xgs.xml, to the model's Menu/Menu.xml.
     -->
     <Firewall>

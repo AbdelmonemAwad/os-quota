@@ -24,7 +24,7 @@
  *            to (self), and proto 4, 41, 47, 50, 51       in IP (41), GRE (47), ESP (50) and AH (51)
  *   block in to <quota_over>                              and every new connection to it
  *
- * What a host over its quota keeps (settled point 7's starred choice) is DNS and the web GUI on the
+ * What a host over its quota keeps is DNS and the web GUI on the
  * firewall itself, and nothing else but the logon path below - kept, not given: those are left out of
  * the block, so what decides them is what decided them before the host went over - core's anti-lockout
  * rule (priority 5, its one interface, none when "Disable anti-lockout" is set) and the owner's own

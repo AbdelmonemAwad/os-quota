@@ -9,7 +9,7 @@
 # licence text, as the licence's first condition requires. Removing, shortening or rewording these
 # lines, or presenting such a work without them, infringes the author's copyright.
 #
-# Every minute (the plan's cron item): each quota counted from pf's states, a cycle that has turned started
+# Every minute: each quota counted from pf's states, a cycle that has turned started
 # again, and the table of the hosts over their quota made again from the counts. Off, it finds the plugin
 # off and changes nothing.
 

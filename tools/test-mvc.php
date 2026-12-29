@@ -18,7 +18,8 @@
  *
  * What is checked: the status script's answer passed on, and one that cannot be read said; Apply in its
  * order - on: the alias, the filter, a read; off: the table emptied first, the alias, the filter, the table
- * taken out of pf - and nothing more when the alias could not be written; nothing for a GET; Reset of one
+ * taken out of pf - and nothing more when the alias could not be written; a filter reload that did not finish
+ * said, the last step done all the same; nothing for a GET; Reset of one
  * quota or all, the id passed to configd quoted, a GET or an id that is none refused; the quota rows'
  * grid, dialog and toggle on the model's path; the page's forms.
  *
@@ -178,6 +179,7 @@ namespace {
     }
 
     $ok = json_encode(['status' => 'ok', 'changes' => ['quota_over: added']]);
+    $reloaded = ['filter reload skip_alias' => "OK\n\n"];        /* as configd answers it */
 
     /* the status */
     ask(['quota status' => json_encode(['enabled' => true, 'quotas' => []])]);
@@ -187,19 +189,32 @@ namespace {
 
     /* Apply */
     Quota::$enabled = '1';
-    ask(['quota apply' => $ok, 'quota account' => json_encode(['status' => 'ok', 'over' => 1])]);
+    ask($reloaded + ['quota apply' => $ok, 'quota account' => json_encode(['status' => 'ok', 'over' => 1])]);
     $got = (new ServiceController())->reconfigureAction();
     check(Backend::$asked === ['quota apply', 'filter reload skip_alias', 'quota account'],
         'Apply, on: the alias, the filter, then one read');
     check($got['status'] === 'ok' && $got['enabled'] === true && $got['account'] === ['status' => 'ok', 'over' => 1] &&
         $got['changes'] === ['quota_over: added'], 'Apply, on: what changed and the read\'s answer');
+    check(!isset($got['error']), 'Apply, on, the filter reloaded: no error said');
+    foreach (["Error (1)\n\n" => ' Error (1)', '' => ''] as $said => $named) {
+        ask(['quota apply' => $ok, 'filter reload skip_alias' => $said, 'quota account' => '{"status":"ok","over":1}']);
+        $got = (new ServiceController())->reconfigureAction();
+        $told = $got['status'] === 'failed' && $got['error'] === 'Filter reload did not finish.' . $named &&
+            $got['changes'] === ['quota_over: added'];
+        $read = end(Backend::$asked) === 'quota account' && $got['account'] === ['status' => 'ok', 'over' => 1];
+        check($told && $read, 'Apply, the filter\'s reload answering ' . json_encode(trim($said)) .
+            ': failed and said, the alias\'s change said, the read done');
+    }
     Quota::$enabled = '0';
-    ask(['quota apply' => json_encode(['status' => 'ok', 'changes' => ['quota_over: removed']]),
-        'quota gone' => json_encode(['status' => 'ok', 'killed' => true])]);
+    ask($reloaded + [
+        'quota apply' => json_encode(['status' => 'ok', 'changes' => ['quota_over: removed']]),
+        'quota gone' => json_encode(['status' => 'ok', 'killed' => true]),
+    ]);
     $got = (new ServiceController())->reconfigureAction();
     check(Backend::$asked === ['quota flush', 'quota apply', 'filter reload skip_alias', 'quota gone'],
         'Apply, off: the table emptied while its alias is there, the alias, the filter, the table taken out of pf');
     check($got['enabled'] === false && $got['gone'] === ['status' => 'ok', 'killed' => true], 'Apply, off: said');
+    check($got['status'] === 'ok' && !isset($got['error']), 'Apply, off, the filter reloaded: no error said');
     ask(['quota apply' => json_encode(['status' => 'failed', 'errors' => ['refused']])]);
     $got = (new ServiceController())->reconfigureAction();
     check(Backend::$asked === ['quota flush', 'quota apply'] && $got['status'] === 'failed' && $got['errors'] === ['refused'],
@@ -207,7 +222,8 @@ namespace {
     Quota::$enabled = '1';
     ask(['quota apply' => null]);
     $got = (new ServiceController())->reconfigureAction();
-    check(Backend::$asked === ['quota apply'] && $got['status'] === 'failed', 'Apply, no answer from the alias: nothing more done');
+    $told = $got['status'] === 'failed' && $got['error'] === 'No answer could be read.';
+    check(Backend::$asked === ['quota apply'] && $told, 'Apply, no answer from the alias: nothing more done, and said');
     $get = new ServiceController();
     $get->request->post = false;
     ask();

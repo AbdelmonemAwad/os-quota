@@ -15,7 +15,7 @@
  * Make the firewall's alias quota_over say what Settings says (library OPNsense\Quota\Aliases): an
  * External alias while Quotas is on, none of this plugin's while it is off. Where os-xgs-npu is
  * installed, its cut list - XGS: Settings, "Cut open connections when listed" - then holds it, beside
- * the owner's own entries, which stay as they are (settled point 6): put there once and recorded in the
+ * the owner's own entries, which stay as they are: put there once and recorded in the
  * plugin's settings (general.cut_added), so taken out by the owner it stays out. The plugin's own read
  * cuts the connections of a host that goes over its quota, with os-xgs-npu or without it (account.py).
  *
@@ -38,12 +38,17 @@ function answer($result)
     exit(0);
 }
 
+/* config.xml kept from now until it is saved, as OPNsense's own pages keep it: a change another page saves
+   meanwhile waits, and is not written over with what was read before it */
+Config::getInstance()->lock();
 $settings = new Quota();
 $on = !in_array('--remove', $argv, true) && (string)$settings->general->enabled === '1';
 
 $model = new Alias();
-/* config.xml's text, read for what else names the alias; the tests give it another */
-$config = (string)@file_get_contents(getenv('QUOTA_CONFIG') ?: '/conf/config.xml');
+/* the text of the configuration the models above were read from, for what else names the alias. OPNsense
+   has it whole: its reader waits for a save under way. Read from the file here, a save under way would give
+   an empty text, in which no rule of the owner's names the alias: it would be removed, not switched off */
+$config = (string)Config::getInstance();
 $before = Aliases::ours($model);
 $done = Aliases::reconcile($model, Aliases::references($config, $before['uuid'] ?? ''), $on);
 $changes = $done['changes'];

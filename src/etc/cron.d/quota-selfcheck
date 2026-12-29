@@ -11,8 +11,8 @@
 #
 # Every hour, while a check of Quotas's self-check fails or could not look (selfcheck.py --after
 # recheck): its checks again, so the warning in OPNsense's status goes within the hour they pass again, not
-# at the next boot or update. With none of them it reads its record and exits; while an update, an install
-# or the boot is going on, the next hour looks. Written by os-xgs-npu's
+# at the next boot or update. With a record that says neither it reads it and exits; while an update, an
+# install or the boot is going on, the next hour looks. Written by os-xgs-npu's
 # tools/selfcheck/generate.py from selfcheck.json.
 
 41 * * * * root /usr/local/opnsense/scripts/quota/selfcheck.py --after recheck > /dev/null 2>&1

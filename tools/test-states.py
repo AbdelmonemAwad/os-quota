@@ -9,7 +9,7 @@
 # licence text, as the licence's first condition requires. Removing, shortening or rewording these
 # lines, or presenting such a work without them, infringes the author's copyright.
 """pf's states as the quotas read them (src/opnsense/scripts/quota/states.py), on the text `pfctl -vvs state`
-gives on OPNsense 26.7 - tools/fixtures/states-26.7.txt, laid out as phase 0's A0 capture on the second
+gives on OPNsense 26.7 - tools/fixtures/states-26.7.txt, laid out as the first lab's capture on the second
 XGS 3300 and its masked sample, every address made a documentation one: a connection through outbound
 NAT (its two states, the coprocessor's equal counts on both), a port forward, IPv6 both ways, UDP to the
 firewall itself, ICMP, GRE (no ports), an if-bound state, a gateway or route-to on the id line, a redirect

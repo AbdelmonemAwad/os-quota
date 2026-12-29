@@ -21,8 +21,8 @@
  * when a rule does, the plugin's own section and cut-list entry not counted as naming it; XGS: Settings' cut
  * list holding it after the owner's entries, kept as they are, put there once and recorded, not put back
  * once the owner took it out, out of the list and the record when off; and aliases.php run as configd runs
- * it - saving once, nothing when nothing changed, nothing when a model refuses, no cut list without
- * os-xgs-npu, --remove.
+ * it - config.xml locked before anything of it is read, saving once, nothing when nothing changed, nothing
+ * when a model refuses, no cut list without os-xgs-npu, --remove.
  *
  *   php tools/test-aliases.php
  */
@@ -194,7 +194,8 @@ namespace OPNsense\Firewall {
         public function Add() { $u = "n" . (count($this->nodes) + 100); return $this->nodes[$u] = new AliasNode(); }
         public function del($u) { unset($this->nodes[$u]); } }
     class Alias { public $aliases;
-        public function __construct() { $l = new AliasList(); $s = json_decode((string)@file_get_contents(getenv("STATE")), true);
+        public function __construct() { \OPNsense\Core\Config::read(); $l = new AliasList();
+            $s = json_decode((string)@file_get_contents(getenv("STATE")), true);
             foreach (($s["aliases"] ?? []) as $u => $f) { $l->nodes[$u] = new AliasNode($f); } $this->aliases = (object)["alias" => $l]; }
         public function performValidation() { $o = [];
             foreach ($this->aliases->alias->nodes as $u => $x) { if ($x->name === "") { $o[] = new \OPNsense\Base\Messages\Message("A value is required.", "aliases.alias.$u.name"); }
@@ -205,7 +206,8 @@ namespace OPNsense\Firewall {
             file_put_contents(getenv("STATE"), json_encode($s)); } } }
 namespace OPNsense\Quota {
     class Quota { public $general;
-        public function __construct() { $s = json_decode((string)@file_get_contents(getenv("STATE")), true);
+        public function __construct() { \OPNsense\Core\Config::read();
+            $s = json_decode((string)@file_get_contents(getenv("STATE")), true);
             $this->general = (object)["enabled" => $s["enabled"] ?? "0", "cut_added" => $s["cut_added"] ?? ""]; }
         public function performValidation() { return []; }
         public function serializeToConfig() { $s = json_decode((string)@file_get_contents(getenv("STATE")), true);
@@ -224,9 +226,15 @@ namespace OPNsense\XGS {
                 return $o; }
             public function serializeToConfig() { $s = json_decode((string)@file_get_contents(getenv("STATE")), true);
                 $s["cut_lists"] = $this->node->value; file_put_contents(getenv("STATE"), json_encode($s)); } } } }
-namespace OPNsense\Core { class Config { public static function getInstance() { return new self(); }
+namespace OPNsense\Core { class Config { private static $locked = false; private static $late = 0;
+    public static function getInstance() { return new self(); }
+    public function lock() { self::$locked = true; return $this; }
+    /* a model reads the configuration: counted where nothing holds it yet, as a change saved by a page would be lost */
+    public static function read() { self::$late += self::$locked ? 0 : 1; }
+    public function __toString() { return (string)file_get_contents(getenv("CONFIG_TEXT")); }
     public function save() { $s = json_decode((string)file_get_contents(getenv("STATE")), true);
-        $s["saved"] = ($s["saved"] ?? 0) + 1; file_put_contents(getenv("STATE"), json_encode($s)); } } }
+        $s["saved"] = ($s["saved"] ?? 0) + 1; $s["unlocked"] = self::$locked ? self::$late : -1;
+        file_put_contents(getenv("STATE"), json_encode($s)); } } }
 namespace { require "' . $root . '/src/opnsense/mvc/app/library/OPNsense/Quota/Aliases.php"; }
 ');
     copy($root . '/src/opnsense/scripts/quota/aliases.php', $tmp . '/aliases.php');
@@ -247,9 +255,10 @@ namespace { require "' . $root . '/src/opnsense/mvc/app/library/OPNsense/Quota/A
 
     function run_script($tmp, $state, $env, $args = '', $more = '')
     {
-        $config = $tmp . '/config.xml';
+        /* what OPNsense's Config holds, as it read it; the file itself, being saved, is not there to be read */
+        $config = $tmp . '/config-text.xml';
         file_put_contents($config, config_text(json_decode((string)@file_get_contents($state), true) ?: [], $more));
-        $prefix = 'QUOTA_CONFIG=' . escapeshellarg($config) . ' ';
+        $prefix = 'CONFIG_TEXT=' . escapeshellarg($config) . ' ';
         foreach ($env as $k => $v) {
             $prefix .= $k . '=' . escapeshellarg($v) . ' ';
         }
@@ -274,6 +283,10 @@ namespace { require "' . $root . '/src/opnsense/mvc/app/library/OPNsense/Quota/A
     $q = ours_uuid($saved);
     check(($out['status'] ?? '') === 'ok' && $q !== null && ($saved['saved'] ?? 0) === 1,
         'aliases.php, on: quota_over made, the owner\'s alias left, saved once');
+    check(
+        ($saved['unlocked'] ?? null) === 0,
+        'aliases.php: config.xml locked before the first model reads it, until it is saved'
+    );
     check(($saved['cut_lists'] ?? '') === 'owner-1,' . $q && ($saved['cut_added'] ?? '') === $q && ($out['cut']['listed'] ?? false),
         'aliases.php: the cut list holds it after the owner\'s entry, and the record says the plugin put it there');
     [$out, $saved] = run_script($tmp, $state, ['XGS' => '1']);
@@ -297,7 +310,8 @@ namespace { require "' . $root . '/src/opnsense/mvc/app/library/OPNsense/Quota/A
     file_put_contents($state, json_encode($saved));
     [$out, $saved] = run_script($tmp, $state, ['XGS' => '1'], '', '<filter><rule><source><network>quota_over</network></source></rule></filter>');
     check(($saved['aliases'][$q]['enabled'] ?? '') === '0' && ($saved['cut_lists'] ?? '') === 'owner-1' &&
-        ($out['status'] ?? '') === 'ok', 'aliases.php, off, a rule naming it: switched off, and out of the cut list');
+        ($out['status'] ?? '') === 'ok', 'aliases.php, off, a rule naming it: switched off, and out of the cut list - the ' .
+        'rule found in the configuration OPNsense holds, config.xml itself never read');
     unset($saved['aliases'][$q]);
     $saved['enabled'] = '1';
     file_put_contents($state, json_encode($saved));

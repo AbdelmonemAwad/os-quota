@@ -17,7 +17,8 @@ are given to pf - and os-useridentity's users and groups, whose pf tables hold t
 for a user or a group counts.
 
 Nothing here writes. A config.xml that cannot be read gives the defaults with read False, and every
-caller does nothing it would regret on them: the plugin is off by default.
+caller does nothing it would regret on them: the plugin is off by default. One that is being saved is
+waited for first (tree()).
 
     settings.py enabled    {"enabled": ..., "read": ...} - for the installer and the package's scripts
 """
@@ -26,20 +27,23 @@ import ipaddress
 import json
 import re
 import sys
+import time
 import xml.etree.ElementTree as ET
 
 CONFIG = '/conf/config.xml'
+SAVE_WAIT = 5.0         # seconds a save of config.xml under way is waited for, at most
+SAVE_LOOK = 0.1         # and between two looks at it meanwhile
 
 # A minute of use is a minute in which the host moved more than this many kilobytes (1 KB = 1,000
-# bytes), both ways together. PROVISIONAL: the plan sets it from a lab measurement of an idle real
-# device on both appliances, which has not been taken yet (phase 0's A11 machine had no way out, so it
+# bytes), both ways together. PROVISIONAL: it is to come from a lab measurement of an idle real
+# device on both appliances, which has not been taken yet (the first lab's machine had no way out, so it
 # sent nothing). Settings' "Minute of use above" is empty unless the owner types a value, and empty is
 # this number - so a release that changes it changes it on every firewall left at the plugin's own value.
 # forms/general.xml's help names it.
 MINUTE_KB = 100
 
 # The pf table of the hosts over their quota: an External alias in Firewall: Aliases, written by
-# aliases.php, so XGS: Settings' cut list can name it (settled point 5).
+# aliases.php, so XGS: Settings' cut list can name it.
 ALIAS = 'quota_over'
 DESCRIPTION = 'Quotas: hosts over their quota'
 OWNED = 'Quotas:'
@@ -134,7 +138,7 @@ def quota_rows(root):
     """The quota rows, each with its uuid, in config order; a row the scripts cannot read is kept with
     host None (a host's) or who None (a user's or a group's) so the page can say so.
 
-    A quota is a host's (kind host, as every row of phase 1), or a user's or a group's of os-useridentity:
+    A quota is a host's (kind host, as every row of the first release), or a user's or a group's of os-useridentity:
     who is then that row of its Users or Groups - its name, whether it is on there, and its pf table - or
     None when os-useridentity has no such row (taken out, or os-useridentity not installed). A group's
     quota is the group's own: what all the addresses its table holds move, together."""
@@ -170,14 +174,45 @@ def quota_rows(root):
     return out
 
 
+def tree(path=None):
+    """config.xml's root element, or None when it cannot be read.
+
+    OPNsense saves the file in place: Config::save() empties it, builds the new text and then writes it,
+    each save of a page and write_config()'s alike, so a read that meets a save finds nothing in it, or a
+    text without its end. Neither parses, and neither is a broken configuration (issue 21): the file is looked
+    at again until it is whole, SAVE_WAIT seconds at most, and only then is it unreadable. Its lock is not
+    waited for: a page's action holds it from its start, over a file that is whole. It is read in one piece,
+    as a save between two pieces would spoil what began whole. A file that is not there is not being saved."""
+    give_up = time.monotonic() + SAVE_WAIT
+    while True:
+        try:
+            with open(path or CONFIG, 'rb') as handle:
+                text = handle.read()
+            return ET.fromstring(text)
+        except OSError:
+            return None
+        except ET.ParseError:
+            if time.monotonic() >= give_up:
+                return None
+        time.sleep(SAVE_LOOK)
+
+
 def read(path=None):
+    return settings_in(tree(path))
+
+
+def both(path=None):
+    """read() and alias() of one reading: what the two say is then of one configuration."""
+    root = tree(path)
+    return settings_in(root), alias_in(root)
+
+
+def settings_in(root):
     out = {
         'read': False, 'enabled': False, 'minute_bytes': MINUTE_KB * 1000, 'quotas': [],
         'near': NEAR_PERCENT / 100.0, 'alerts': True, 'xgs': False, 'cut_lists': [], 'count_to_pf': None, 'cut_in_hardware': None, 'cut_added': [],
     }
-    try:
-        root = ET.parse(path or CONFIG).getroot()
-    except (OSError, ET.ParseError):
+    if root is None:
         return out
     out['read'] = True
     general = root.find('OPNsense/Quota/general')
@@ -200,10 +235,13 @@ def read(path=None):
 
 def alias(path=None):
     """The alias named quota_over in Firewall: Aliases: {'uuid', 'enabled', 'type', 'ours'}, or None when
-    there is none. It is the plugin's when its description says so (aliases.php writes it)."""
-    try:
-        root = ET.parse(path or CONFIG).getroot()
-    except (OSError, ET.ParseError):
+    there is none. It is the plugin's when its description says so (aliases.php writes it). None too when
+    config.xml cannot be read: whoever acts on there being none asks both() instead."""
+    return alias_in(tree(path))
+
+
+def alias_in(root):
+    if root is None:
         return None
     for node in root.findall('OPNsense/Firewall/Alias/aliases/alias'):
         if _text(node, 'name') != ALIAS:

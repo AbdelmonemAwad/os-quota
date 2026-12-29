@@ -17,18 +17,17 @@ the caches in /tmp, /conf/config.xml, /sbin/pfctl, /bin/pkill, /usr/sbin/daemon 
 firewall has: service, configctl, pfctl, pkill and daemon, each writing down how it was called (pkill kills
 nothing here, and writes down what of the plugin was there when it was called: the minute's cron line,
 the boot's hook, the scripts, the state) - and for sleep, which writes its second down and passes it at once,
-pf's tables changing with it where a test has said so. Two things FreeBSD does otherwise are bridged in
-the copy: BSD's `cp -R dir/` copies what
-dir holds, written `dir/.` for GNU's cp; BSD's `mktemp -t prefix` takes a prefix, which a stand-in gives
-GNU's mktemp; and install's -o root -g wheel, which a test run by anyone cannot take, is left out by a
-stand-in.
+pf's tables and config.xml changing with it where a test has said so. What FreeBSD does otherwise is bridged in the
+copy: BSD's `mktemp -t prefix` takes a prefix, which a stand-in gives GNU's mktemp; and install's -o
+root -g wheel, which a test run by anyone cannot take, is left out by a stand-in.
 
 What is checked is what the scripts do: which files are laid down with which modes, where the menu goes,
 that nothing is copied when a file has a syntax error, the page's Apply done in its order - off by
 default, so the table emptied before the alias and the table taken out of pf after the filter; on, a read
 after the filter - the table emptied for the removal (configctl quota leave, its hand-back from hardware
 done once) and the alias taken out before the files go, the table taken out of pf once its alias is gone
-and no rule holds it - a rule that still does given 30 seconds at most to let go, by hand as by pkg -
+and no rule holds it - a rule that still does given 30 seconds at most to let go, by hand as by pkg, and a
+config.xml that is being saved 5 to be whole, as an empty one names no alias -
 nothing of the plugin left, nothing done by the old package's pre-deinstall in an
 upgrade, and the boot's hook running one read, or nothing once the plugin is gone. In a removal, cron's
 line and the boot's hook go before a read in progress is ended, and a read is ended again once the scripts
@@ -102,16 +101,18 @@ class Box:
             # a path where one starts, not one inside another (/var/lib/php/tmp/ holds /tmp/ too)
             text = re.sub(r'(?<![\w/.-])(/usr/local/|/var/lib/php/tmp/|/tmp/opnsense_|/sbin/pfctl|/var/db/os-quota|'
                           r'/conf/config\.xml|/bin/pkill|/usr/sbin/daemon\b)', lambda m: self.fake + m.group(1), text)
-            text = text.replace('cp -R "${HERE}/src/" ', 'cp -R "${HERE}/src/." ')
             with open(path, 'w', encoding='utf-8', newline='\n') as handle:
                 handle.write(text)
         hook = self.fake + HOOK
         log = self.calls
         self.stub('configctl', 'echo "configctl $* hook=$([ -f %s ] && echo yes || echo no)" >> %s\necho OK' % (hook, log))
         self.stub('service', 'echo "service $*" >> %s' % log)
-        # the tables a test has written for after so many seconds (pf-tables.3) are pf's from that second on
-        self.stub('sleep', 'echo "sleep $*" >> %s\nlater=%s.$(grep -c "^sleep " %s)\n[ ! -f "$later" ] || mv "$later" %s'
-                  % (log, self.tables, log, self.tables))
+        # the tables a test has written for after so many seconds (pf-tables.3) are pf's from that second on, and so
+        # is config.xml's text (config.xml.3)
+        conf = self.fake + '/conf/config.xml'
+        self.stub('sleep', 'echo "sleep $*" >> %s\nn=$(grep -c "^sleep " %s)\n'
+                  '[ ! -f "%s.$n" ] || mv "%s.$n" %s\n[ ! -f "%s.$n" ] || mv "%s.$n" %s'
+                  % (log, log, self.tables, self.tables, self.tables, conf, conf, conf))
         self.stub('mktemp', 'if [ "$1" = -d ] && [ "$2" = -t ]; then exec /usr/bin/env mktemp -d '
                             '"${TMPDIR:-/tmp}/$3.XXXXXX"; fi\nexec /usr/bin/env mktemp "$@"', real='mktemp')
         self.stub('install', 'a=""\nwhile [ $# -gt 0 ]; do case "$1" in -o|-g) shift 2 ;; *) a="$a \'$1\'"; shift ;; '
@@ -130,6 +131,13 @@ class Box:
 
     def config(self, text):
         self.write(self.fake + '/conf/config.xml', text)
+
+    def saved(self, text, seconds):
+        """config.xml being saved, as OPNsense does it: empty until so many seconds have been waited, then this text;
+        without seconds, empty all along."""
+        self.config('')
+        if seconds:
+            self.write('%s/conf/config.xml.%d' % (self.fake, seconds), text)
 
     def lets_go(self, seconds):
         """The table a rule's, until this many seconds have been waited."""
@@ -322,6 +330,18 @@ with tempfile.TemporaryDirectory() as tmp:
     check('uninstall.sh, a rule that lets go of the table after 3 seconds: waited for, then taken out of pf',
           [c for c in box.called() if c.startswith(('configctl filter', 'sleep', 'pfctl -t'))],
           ['configctl filter reload skip_alias hook=no'] + ['sleep 1'] * 3 + KILLED)
+    # config.xml being saved as it looks: empty, it names no alias, and that is not the alias gone
+    WAITED = (('whole 2 seconds later with the alias in it: its table left to OPNsense', NAMED, 2, ['sleep 1'] * 2),
+              ('whole 2 seconds later without the alias: the table taken out of pf', OFF, 2, ['sleep 1'] * 2 + KILLED),
+              ('and never whole: 5 seconds waited, the table left', OFF, None, ['sleep 1'] * 5))
+    for what, text, seconds, want in WAITED:
+        box.write(box.tables, FREE)
+        box.saved(text, seconds)
+        box.forget()
+        rc, out = box.run('install/uninstall.sh')
+        check('uninstall.sh, config.xml empty as it looks, %s' % what,
+              (rc, box.called('sleep') + box.called('pfctl -t')), (0, want))
+    box.config(OFF)
     # the boot's hook left behind by something else, its script gone: nothing, 0
     shutil.copy(os.path.join(box.repo, 'src/etc/rc.syshook.d/start/70-quota'), os.path.join(tmp, '70-quota'))
     box.forget()
@@ -390,6 +410,13 @@ with tempfile.TemporaryDirectory() as tmp:
     rc, out = box.run('pkg/post-deinstall.sh')
     check('post-deinstall.sh with the alias still in Firewall: Aliases (a rule names it): its table left to OPNsense, at once',
           (rc, out.strip(), box.called('sleep') + box.called('pfctl')), (0, SAID, []))
+    for what, text, seconds, want in WAITED:
+        box.write(box.tables, FREE)
+        box.saved(text, seconds)
+        box.forget()
+        rc, out = box.run('pkg/post-deinstall.sh')
+        check('post-deinstall.sh, config.xml empty as it looks, %s' % what,
+              (rc, out.strip(), box.called('sleep') + box.called('pfctl -t')), (0, SAID, want))
     box.config(OFF)
     box.write(box.tables, FREE)
     os.remove(box.fake + '/usr/local/sbin/configctl')

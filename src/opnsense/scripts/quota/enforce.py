@@ -15,12 +15,12 @@ of the connections such a host already has open.
 
 The table is the External alias aliases.php writes in Firewall: Aliases; plugins.inc.d/quota.inc blocks
 what comes in from it and what comes in for it, before the owner's rules, all but DNS and the web GUI on
-the firewall itself (settled point 7's starred choice), which it leaves to the anti-lockout rule and the
+the firewall itself, which it leaves to the anti-lockout rule and the
 owner's own rules, as they were before the host went over. It is made from the counts each time, never
 only edited: an address that should not be there goes, one missing is added, so a restart, a boot - pf's
 tables live in the kernel - or a table emptied by hand is put right at the next minute's run.
 
-A block stops new connections only. The ones already open are cut (settled point 6) by the read that
+A block stops new connections only. The ones already open are cut by the read that
 blocks the host, at once - what the table has just gained, and on the first read after a pause every host
 it holds (account.cut_here()):
 

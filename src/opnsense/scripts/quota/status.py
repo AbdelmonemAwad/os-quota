@@ -77,8 +77,7 @@ def row(q, qs, near=account.NEAR):
 
 def report(config=None, path=account.STATE, pf=None, project=account.PROJECT, identity=IDENTITY,
            netreport=account.NETREPORT):
-    conf = settings.read(config)
-    alias = settings.alias(config)
+    conf, alias = settings.both(config)
     state = account.load(path)
     pf = pf or enforce.Pf()
     held = pf.show() if conf['enabled'] else None

@@ -11,7 +11,7 @@
  * BSD-2-Clause licence text, as the licence's first condition requires. Removing, shortening or
  * rewording these lines, or presenting such a work without them, infringes the author's copyright.
  *
- * What a quota's Host may be (settled point 9's starred choice): one address, IPv4 or IPv6, or a MAC,
+ * What a quota's Host may be: one address, IPv4 or IPv6, or a MAC,
  * whose addresses the scripts follow through OPNsense's host discovery at each read, so a device with
  * IPv4 and IPv6 keeps one quota while its IPv6 addresses change. Not a network: a quota is one host's.
  *

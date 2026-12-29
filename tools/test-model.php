@@ -190,7 +190,7 @@ namespace {
         [['quotas.quota.u1.identity_user', 'Choose a user of User Identity.'],
          ['quotas.quota.u2.identity_group', 'Choose a group of User Identity.']],
         'a user\'s row without a user, a group\'s without a group: each told on its own field');
-    check(saved(['u1' => array_merge(row('192.0.2.10'), ['kind' => ''])]) === [], 'a row with no kind, as of phase 1: a host\'s');
+    check(saved(['u1' => array_merge(row('192.0.2.10'), ['kind' => ''])]) === [], 'a row with no kind, as of the first release: a host\'s');
 
     /* the model's XML and the scripts' reading of it - read as text: not every PHP the checks run on has
        SimpleXML */

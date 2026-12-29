@@ -10,12 +10,12 @@
 # licence text, as the licence's first condition requires. Removing, shortening or rewording these
 # lines, or presenting such a work without them, infringes the author's copyright.
 #
-"""pf's states, read as the quotas count them (settled point 1: from the states, the only count that holds
+"""pf's states, read as the quotas count them (from the states, the only count that holds
 what a connection in hardware carried - os-xgs-npu's "Count hardware traffic in pf" adds the
-coprocessor's counts to them, and to no table entry: phase 0's A7).
+coprocessor's counts to them, and to no table entry: measured).
 
 `pfctl -vvs state` - -vv, for the state's id and its creator - writes each state as (pf_print_state.c,
-FreeBSD 15.1; seen on both appliances in phase 0):
+FreeBSD 15.1; seen on both appliances in the first lab):
 
     all tcp 198.51.100.7:443 <- 192.0.2.10:50123       ESTABLISHED:ESTABLISHED
        [3702501927 + 28800] wscale 7  [3264724699 + 65664] wscale 7
@@ -30,12 +30,12 @@ made it; on a "->" line the stack's side is the end in brackets where there is o
 the one that made it. Byte counts are [0] from the one that made the state, [1] back to it.
 
 ONE CONNECTION, ONE COUNT. A routed connection has a state on each interface it crosses, each holding
-the whole connection (phase 0: the log of 2026-10-19; A2 under outbound NAT), so its states are grouped
+the whole connection (seen on 2026-10-19, and in the first lab under outbound NAT), so its states are grouped
 by protocol and stack-side ends, which are the same on all of them, and the group counts once: its
 largest count each way.
 
 Only the states with an end among the addresses watched are read past their first line: a firewall with
-100,000 states reads them in a fraction of the time (phase 0's A9).
+100,000 states reads them in a fraction of the time (the first lab).
 """
 
 import re
