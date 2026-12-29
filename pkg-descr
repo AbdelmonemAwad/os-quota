@@ -18,7 +18,28 @@ Plugin Changelog
 
 1.0.5
 
-* The log, the alerts and the page say when a host is not blocked
+* Where the alias quota_over was missing, switched off or no longer
+  External, or pf refused the change, a host over its quota was not
+  blocked, and the system log, the alert and the page's first card said
+  that it was. They say "not blocked" now, and the log says why
+* A setting saved on another page while Apply ran was taken back by it.
+  It is kept now
+* Apply says when the filter's reload did not finish, and Apply and
+  Reset say when no answer came. Apply said "Nothing to change in the
+  alias." then, and Reset said nothing
+* Counts that cannot be written, as on a full disk, are said in the
+  system log
+* The last error leaves the page a day after it was seen last. It stood
+  there until the next one came
+* An install or an update that stops in the middle leaves the version
+  before in place and running: each file is laid down whole, by a
+  rename. The package's removal takes what a later release brought too
+* A configuration OPNsense is just saving is waited for, five seconds at
+  most: the log said "config.xml could not be read: nothing counted or
+  changed", and in rare cases a table or the alias was taken from under
+  a rule of the owner's (#21)
+* The self-check looks again where its own record is damaged, and says
+  so where the disk is full
 
 1.0.4
 
