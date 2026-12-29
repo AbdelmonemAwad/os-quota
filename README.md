@@ -32,9 +32,14 @@
 
 Time and volume quotas per host, and per user and group with os-useridentity, from pf's counters, which include the connections the coprocessor forwards, started again on a cycle from the day the owner chooses, enforced by a block at the limit, with an alert before it through os-netreport.
 
-> **1.0.0, the first release (2026-11-20), carried a host's quota; 1.0.1 (2026-12-01) added users and
-> groups, start days and alerts; 1.0.2, the latest (2026-12-20), changed comments and usage lines only:
-> every source file names where it comes from.** A quota for each host named, or for a user or a group
+> **1.0.5, the latest (2026-12-29):** a host over its quota that is not blocked is said to be not blocked,
+> and Apply takes back nothing that was saved on another page meanwhile ([its
+> notes](https://github.com/AbdelmonemAwad/os-quota/releases/tag/v1.0.5)). 1.0.0, the first release
+> (2026-11-20), carried a host's quota; 1.0.1 (2026-12-01) added users and groups, start days and alerts;
+> 1.0.3 (2026-12-26) brought the self-check; with 1.0.4 (2026-12-27) the package's removal takes its table
+> out of pf too.
+>
+> A quota for each host named, or for a user or a group
 > of os-useridentity, by volume, by minutes of use or both, on a daily, weekly or monthly cycle from a
 > start day the owner chooses, counted from pf's states once a minute; the host - or every address of
 > the user or the group - blocked at the limit until its cycle starts again, and an alert through
