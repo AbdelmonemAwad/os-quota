@@ -181,6 +181,9 @@ out.pcells = {
     user_none: fp.host({}, { uuid: 'u6', host: '', identity_user: 'bob' }),
     week: fp.cycle({}, { uuid: 'u4', cycle: 'Weekly, from its start day 00:00', week_day: 'Wednesday' }).replace(/until .*<\/span>/, 'until …</span>'),
     month: fp.cycle({}, { uuid: 'u5', cycle: 'Monthly, from its start day 00:00', month_day: '15' }).replace(/until .*<\/span>/, 'until …</span>'),
+    /* OPNsense 26.7's grid: the key in cycle, what the option says in '%cycle' */
+    keyed: fp.cycle({}, { uuid: 'u4', cycle: 'week', '%cycle': 'Weekly, from its start day 00:00', week_day: '3',
+                          '%week_day': 'Wednesday' }),
     gone: fp.state({}, { uuid: 'u5' })
 };
 
@@ -270,6 +273,8 @@ check('on: four cards - one over, one near, 5.3 GB counted, no error',
 check('on: what the cards say under their figures', [out['on']['cards'][0][3], out['on']['cards'][1][3],
                                                     out['on']['cards'][2][3].split(' · ')[1]],
       ['blocked until their cycle starts again', '80 % or more of a quota', '12 connections'])
+check('on: the time of the last reading, whole on a page written from right to left (#26)',
+      bool(re.match('last read \u2068[^\u2068\u2069]+\u2069$', out['on']['cards'][2][3].split(' · ')[0])), True)
 check('on, without os-xgs-npu: the line that says the cut is done here, alone',
       out['on']['quiet'], {'qt-off': False, 'qt-project': False, 'qt-project-pf': False, 'qt-alone': True, 'qt-backup': False,
                            'qt-unlisted': False, 'qt-unlisted-new': False, 'qt-noalias': False, 'qt-notours': False,
@@ -287,6 +292,10 @@ check('a user: its name and the addresses User Identity maps to it; a group gone
 check('the cycle with its start day: a weekday, a day of the month', [p['week'], p['month']],
       ['Weekly, from its start day 00:00 · Wednesday <span class="text-muted">until …</span>',
        'Monthly, from its start day 00:00 · day 15 <span class="text-muted">until …</span>'])
+check('the option and the weekday said in words where the grid gives their keys apart', re.sub('until .*', 'until', p['keyed']),
+      'Weekly, from its start day 00:00 · Wednesday <span class="text-muted">until')
+check('the end of the cycle is a whole of its own, whichever way the page is written',
+      bool(re.search('until \u2068[^\u2069]+\u2069</span>$', p['keyed'])), True)
 check('a quota whose user or group is gone from User Identity: said', p['gone'],
       '<span class="text-danger">not found in User Identity</span>')
 check('off: grey cards, the line that says it', ([c[0] for c in out['off']['cards']], out['off']['cards'][0][2],
@@ -319,9 +328,9 @@ check('the host: an address as it is; a MAC with its addresses; a MAC with none 
        '<span dir="ltr">02:00:00:dd:ee:ff</span> <span class="text-muted">no address seen</span>'])
 check('the volume: used of its limit and the share; none; the limit alone before a read',
       [c['volume'], c['volume_none'], c['volume_unknown']],
-      ['5.2 GB / 5.0 GB <span class="text-muted">104 %</span>', '<span class="text-muted">-</span>', '1.5 GB'])
+      ['\u20665.2 GB / 5.0 GB\u2069 <span class="text-muted">104 %</span>', '<span class="text-muted">-</span>', '\u20661.5 GB\u2069'])
 check('the minutes: used of the limit; none', [c['minutes'], c['minutes_none']],
-      ['85 / 100 minutes', '<span class="text-muted">-</span>'])
+      ['\u206685 / 100\u2069 minutes', '<span class="text-muted">-</span>'])
 check('the cycle and when it ends', c['cycle'], 'Daily, from 00:00 <span class="text-muted">until …</span>')
 check('the state: over and why, since when; near and its share; under; a row the status does not hold',
       [c['over'], c['near'], c['under'], c['missing']],

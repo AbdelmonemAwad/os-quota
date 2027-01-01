@@ -35,6 +35,14 @@
     @media (min-width: 768px) {
         #grid-quotas .tabulator-tableholder { overflow-x: hidden; }
     }
+    /* On a phone the cycle's words were cut in their field, while the column for a field's message took more
+       than a third of the width, empty. */
+    @media (max-width: 767px) {
+        #frm_DialogQuota col:nth-child(1) { width: 34% !important; }
+        #frm_DialogQuota col:nth-child(2) { width: 52% !important; }
+        #frm_DialogQuota col:nth-child(3) { width: 14% !important; }
+        #frm_DialogQuota .filter-option-inner-inner { white-space: normal; }
+    }
     .qt-note { padding: 0 15px 10px; }
     .qt-foot { padding: 0 15px 15px; }
     .qt-quiet > span { display: block; }
@@ -102,8 +110,15 @@
             return n === null || n === undefined || n === '' ? '-' : Number(n).toLocaleString();
         }
 
+        /* a time as the browser writes it, kept whole by the two marks around it, from the side its own letters say:
+           on a page written from right to left what stood behind it was drawn before its AM or PM */
         function when(ts) {
-            return ts ? new Date(ts * 1000).toLocaleString() : '-';
+            return ts ? '\u2068' + new Date(ts * 1000).toLocaleString() + '\u2069' : '-';
+        }
+
+        /* a value in letters of its own, kept whole there too: "2.3 GB / 5.0 GB" stood as "GB / 5.0 GB 2.3" */
+        function ltr(text) {
+            return '\u2066' + text + '\u2069';
         }
 
         /* bytes as the quotas count them: 1 KB = 1,000 bytes, 1 MB = 1,000 KB, as the Volume field */
@@ -290,26 +305,28 @@
                         const limit = Number(row.volume) * 1000000;
                         const q = use[row.uuid];
                         if (!q) {
-                            return size(limit);
+                            return ltr(size(limit));
                         }
-                        return size(q.used) + ' / ' + size(limit) + ' <span class="text-muted">' + share(q.used, limit) + '</span>';
+                        return ltr(size(q.used) + ' / ' + size(limit)) + ' <span class="text-muted">' + share(q.used, limit) + '</span>';
                     },
                     minutes: function (column, row) {
                         if (!row.minutes) {
                             return '<span class="text-muted">-</span>';
                         }
                         const q = use[row.uuid];
-                        return (q ? count(q.minutes) + ' / ' : '') + count(row.minutes) + ' ' + "{{ lang._('minutes') }}";
+                        return ltr((q ? count(q.minutes) + ' / ' : '') + count(row.minutes)) + ' ' + "{{ lang._('minutes') }}";
                     },
                     cycle: function (column, row) {
                         const q = use[row.uuid];
                         let start = '';
                         if (q && q.cycle === 'week') {
-                            start = ' · ' + row.week_day;
+                            start = ' · ' + (row['%week_day'] || row.week_day);
                         } else if (q && q.cycle === 'month') {
                             start = ' · ' + "{{ lang._('day') }}" + ' ' + row.month_day;
                         }
-                        return row.cycle + start + (q && q.end ? ' <span class="text-muted">' + "{{ lang._('until') }}" + ' ' + when(q.end) + '</span>' : '');
+                        /* an option's own words stand in '%cycle' on OPNsense 26.7, and 'week' in cycle: the grid read "week · 1" */
+                        return (row['%cycle'] || row.cycle) + start + (q && q.end ? ' <span class="text-muted">' +
+                            "{{ lang._('until') }}" + ' ' + when(q.end) + '</span>' : '');
                     },
                     state: function (column, row) {
                         const q = use[row.uuid];
