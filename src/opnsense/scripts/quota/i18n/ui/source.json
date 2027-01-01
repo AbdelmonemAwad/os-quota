@@ -1,4 +1,5 @@
 [
+ "%d minutes",
  "A cycle of this length holds %d minutes at most.",
  "A day of the month, from 1 to 31.",
  "A host, or a user or a group of User Identity (os-useridentity): a user's or a group's quota counts the addresses User Identity maps to it at each read, all of them together, and blocks them all when it is over. What an address moves is counted once a minute, for the user it is mapped to at the read after it moved it.",
@@ -99,7 +100,6 @@
  "day",
  "full help",
  "last read",
- "minutes",
  "near the limit",
  "no address seen",
  "none",

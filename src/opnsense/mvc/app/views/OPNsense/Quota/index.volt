@@ -314,7 +314,10 @@
                             return '<span class="text-muted">-</span>';
                         }
                         const q = use[row.uuid];
-                        return ltr((q ? count(q.minutes) + ' / ' : '') + count(row.minutes)) + ' ' + "{{ lang._('minutes') }}";
+                        /* the number stands in the sentence: in Arabic the word behind "49 / 180" is not that of a few */
+                        return "{{ lang._('%d minutes') }}".replace('%d', function () {
+                            return ltr((q ? count(q.minutes) + ' / ' : '') + count(row.minutes));
+                        });
                     },
                     cycle: function (column, row) {
                         const q = use[row.uuid];
