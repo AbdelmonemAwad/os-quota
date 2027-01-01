@@ -16,6 +16,10 @@ installed, an alert goes near the limit and over it. Off by default.
 Plugin Changelog
 ================
 
+1.0.7
+
+* On an Arabic page the minutes used and allowed have their right word
+
 1.0.6
 
 * With the interface in Arabic the volume used and allowed stays whole,
