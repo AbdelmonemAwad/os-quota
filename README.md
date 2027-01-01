@@ -22,8 +22,9 @@
 
 Time and volume quotas per host, and per user and group with os-useridentity, from pf's counters, which include the connections the coprocessor forwards, started again on a cycle from the day the owner chooses, enforced by a block at the limit, with an alert before it through os-netreport.
 
-> **1.0.6, the latest (2027-01-01):** the cycle is said in words, and volumes and minutes stay whole on an
-> Arabic page ([its notes](https://github.com/AbdelmonemAwad/os-quota/releases/tag/v1.0.6)). 1.0.5
+> **1.0.7, the latest (2027-01-01):** on an Arabic page the minutes have their right word ([its
+> notes](https://github.com/AbdelmonemAwad/os-quota/releases/tag/v1.0.7)). 1.0.6 (2027-01-01): the cycle
+> is said in words, and volumes and minutes stay whole on an Arabic page. 1.0.5
 > (2026-12-29): a host over its quota that is not blocked is said to be not blocked, and Apply takes back
 > nothing that was saved on another page meanwhile. 1.0.0, the first release
 > (2026-11-20), carried a host's quota; 1.0.1 (2026-12-01) added users and groups, start days and alerts;

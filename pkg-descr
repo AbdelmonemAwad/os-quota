@@ -16,6 +16,11 @@ installed, an alert goes near the limit and over it. Off by default.
 Plugin Changelog
 ================
 
+1.0.7
+
+* With the interface in Arabic the column Time has the word for minutes
+  that goes with its number. It had the one for three to ten (#29)
+
 1.0.6
 
 * With the interface in Arabic the volume used and allowed stays whole,
