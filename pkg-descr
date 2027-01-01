@@ -18,8 +18,15 @@ Plugin Changelog
 
 1.0.6
 
-* On an Arabic page the volume used and allowed stays whole, and the cycle
-  is said in words
+* With the interface in Arabic the volume used and allowed stays whole,
+  and so do the minutes and the time of the last reading. "2.3 GB / 5.0
+  GB" read "GB / 5.0 GB 2.3"
+* The cycle is said in words, and the weekday by its name. It read "week
+  · 1" in every language. In the form it can be read whole on a phone
+  too
+* The folder of the menu entry can be read by every user after an
+  install from a page too. A web GUI that runs as another user than root
+  would not have shown the entry
 
 1.0.5
 
