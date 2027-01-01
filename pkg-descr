@@ -16,6 +16,11 @@ installed, an alert goes near the limit and over it. Off by default.
 Plugin Changelog
 ================
 
+1.0.6
+
+* On an Arabic page the volume used and allowed stays whole, and the cycle
+  is said in words
+
 1.0.5
 
 * Where the alias quota_over was missing, switched off or no longer
