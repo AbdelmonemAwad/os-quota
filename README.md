@@ -22,6 +22,10 @@
 
 Time and volume quotas per host, and per user and group with os-useridentity, from pf's counters, which include the connections the coprocessor forwards, started again on a cycle from the day the owner chooses, enforced by a block at the limit, with an alert before it through os-netreport.
 
+**How to use its page**, tab by tab, with pictures and what each value means:
+[the user guide](https://npuforge.org/docs/manual/quotas/), and
+[the same in Arabic](https://npuforge.org/ar/manual/quotas/).
+
 > **1.0.7, the latest (2027-01-01):** on an Arabic page the minutes have their right word ([its
 > notes](https://github.com/AbdelmonemAwad/os-quota/releases/tag/v1.0.7)). 1.0.6 (2027-01-01): the cycle
 > is said in words, and volumes and minutes stay whole on an Arabic page. 1.0.5
@@ -256,8 +260,6 @@ empty, and an owner's own value stays theirs.
 - **a quota for each member of a group** - a group's quota is shared by its members; a row for each user
   gives each one their own.
 - **IPv6 in hardware** - counted as IPv4 is by the code; the first lab had no IPv6 to measure it with.
-- **the page's pictures** - it was opened in English and in Arabic on the second XGS 3300 on 2026-12-28; its
-  pictures are not taken yet.
 
 ## What is tested
 
